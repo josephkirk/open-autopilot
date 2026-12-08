@@ -54,38 +54,20 @@ one still running (see [The agent service](#the-agent-service)).
 ## First-run setup
 
 The first time you open the **Autopilot** tab, a setup of three steps, or four when Autopilot doesn't know your game yet,
-takes its place (a stepper at the top shows where you are and what you chose). With Aura (recommended), in short: click
-**Create Account** if you don't have an Aura account yet, or **Sign in** if you do; the tab sets up the agent service,
-then your browser opens on Aura's sign-up or sign-in page; once you are signed in, **Agent service ready** shows: click
-**Continue**; choose whether to share your runs; then, optionally, let Autopilot explore your game (10 minutes by
-default; safe to skip) and send your first prompt. In detail:
+takes its place (a stepper at the top shows where you are and what you chose). In short: pick the Coding Agent that
+runs on your machine (Claude Code, Codex or OpenCode) and, if you want, its LLM key; the tab sets up the agent service;
+then, optionally, let Autopilot explore your game (10 minutes by default; safe to skip) and send your first prompt.
+Nothing signs in anywhere: everything runs with the agent harness on this computer. In detail:
 
-1. **Account**: how to run the agent.
-   - **Sign in with Aura** is billed to your Aura plan (the card says "Autopilot is maintained by the developers behind Aura, the multiagent AI solution to Unreal and Unity game development. You can use your Aura subscription to run Autopilot. New users get free Aura credits."). The agent service signs in for you on Aura's
-     website: the tab installs and starts it if needed ("Setting up the agent service…", "Starting the agent
-     service…"), asks it to sign in, and your browser opens on Aura's page. While it waits, the card shows the link
-     (**Open again**, **Copy link**, **Cancel**); once you choose Allow it shows **Signed in as** *your email*, with
-     **Continue** and **Use another account** (it signs out, then opens Aura's page asking it to let you pick the
-     account; while it waits the card adds "If the page shows the wrong account, sign out of Aura in your browser,
-     then open the sign-in page again."). If the sign-in is denied, times out or Aura can't be reached, it says
-     so in one line with **Try again**. While the sign-in goes on (getting ready, in your browser, waiting for the
-     agent service) the BYOK card is not shown; **Cancel** brings it back. Once signed in it is folded and dimmed,
-     with **Show**. The plugin never sees Aura's tokens: the agent service keeps the sign-in for
-     the computer, so every editor here uses it.
-   - The card has two buttons, the Aura app installed or not: **Sign in** signs in as above. **Create Account** (the
-     default) opens Aura's account creation page in your browser, and the card then says "Finish creating your Aura
-     account" and "Once you have created your account, sign in and start using Autopilot", with **Sign in** (as above).
-     The page is on the Aura server the agent service signs in to (`AUTOPILOT_AURA_SERVER` in autopilot.env, else the
-     download's), else https://app.tryaura.dev.
-   - **Bring your own keys (BYOK)**, folded until **Show** (**Hide** folds it again): a **Decision provider API key** (e.g. TypeSafe), then the **Coding Agent** that
-     writes and runs the harness (**Claude Code**, **Codex** or **OpenCode**, the default), then an **LLM provider API
-     key**, with the LLM provider in a dropdown at the start of its row. Claude Code takes Anthropic's keys only and
-     Codex OpenAI's, so for them the dropdown shows **Anthropic** or **OpenAI**, locked; with OpenCode you pick one of
-     **Anthropic**, **OpenAI**, **OpenCode Zen**, **OpenRouter**, **DeepSeek** and **Gemini** (switching agents and
-     back to OpenCode brings back the provider you picked for it). Both dropdowns start on what the agent service says
-     it uses, else what is in `autopilot.env`, else OpenCode and Anthropic. Both keys are optional (leave them empty if
-     they're already set where the agent service runs). **Use my keys** writes the agent (and OpenCode's provider) and
-     the keys you fill in to `autopilot.env` and turns **Use with Aura** off.
+1. **Account**: the **Local agent setup** card: the **Coding Agent** that writes and runs the harness (**Claude Code**,
+   **Codex** or **OpenCode**, the default), then an **LLM provider API key**, with the LLM provider in a dropdown at
+   the start of its row. Claude Code takes Anthropic's keys only and Codex OpenAI's, so for them the dropdown shows
+   **Anthropic** or **OpenAI**, locked; with OpenCode you pick one of **Anthropic**, **OpenAI**, **OpenCode Zen**,
+   **OpenRouter**, **DeepSeek** and **Gemini** (switching agents and back to OpenCode brings back the provider you
+   picked for it). Both dropdowns start on what the agent service says it uses, else what is in `autopilot.env`, else
+   OpenCode and Anthropic. The key is optional (leave it empty if it is already set where the agent service runs, or
+   if Claude Code or Codex is signed in on this computer). **Continue** writes the agent (and OpenCode's provider) and
+   the key you fill in to `autopilot.env`. Decisions run on the local Imajev model, so there is no decision key.
 2. **Agent service**: whether it is ready. Already running: **Agent service ready** at once. Not installed ("One-time
    installation takes approximately 1 minute."): **Install** runs the installer the plugin carries ("Installing the
    agent service…"), then starts it. A plugin without the
@@ -95,10 +77,9 @@ default; safe to skip) and send your first prompt. In detail:
    later** goes on. A release download always runs the agent service it carries (see
    [The agent service](#the-agent-service)): a newer download over an earlier one installs its own before it first
    starts it, and replaces an older one still running. An **Agent service command** setting is never replaced.
-3. **Privacy settings**: whether to share your runs' data (**Share my runs to improve Autopilot**, on by default:
-   "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot."; see
-   [Data sharing](#data-sharing)), and a recap of steps 1 and 2 (e.g. **Account: Aura · you@studio.com**, **Account:
-   BYOK**, **Agent service: Ready**; the stepper says **1 ACCOUNT · AURA**, **· AURA APP** or **· BYOK**).
+3. **Privacy settings**: "Run recordings and memories stay on this computer." (see [Data sharing](#data-sharing)),
+   and a recap of steps 1 and 2 (e.g. **Account: Local agent**, **Agent service: Ready**; the stepper says
+   **1 ACCOUNT · LOCAL**).
 4. **First run**, only when the game's memory is empty (no earlier runs, notes or library: what the agent service
    says when the tab connects). Step 3's button then reads **Next**; it saves your choices and connects, and step 4
    waits for the connection ("Connecting to the agent service…", then "Checking what Autopilot remembers about this
@@ -114,18 +95,14 @@ Autopilot already asked, the Unreal tab doesn't ask again. **Rerun setup**, on t
 **New run**), opens it again at step 1. While a run is going it is disabled ("Finish or stop the run first"):
 changing the account reconnects, which would end the run. Command-line runs never show it.
 
-The **Settings** page starts with the **Account** corner: how runs go (**Aura** with your email and, when Aura says it,
-what Autopilot billed your Aura account this billing period, e.g. **Billing period (Oct 1 – Oct 31): $12.34 USD**;
-**Aura app**; **BYOK** (**Your own keys**) with the last characters of the keys the agent service has, if any, e.g.
-**Saved on this computer: Decision provider ••••a91f · OpenCode (Anthropic) ••••3c2e**; or **Not set up**), whether the
-agent service runs (**Agent service: running** with its address; starting or installing; **Agent service: not
-installed** with **Install**; **The agent service didn’t start.** with **View logs**; **Agent service: starts when
-Autopilot connects**), **Rerun setup** (the setup from its account step), and for Aura **Sign out** (red; it asks
-first, in place: every editor on the computer uses the sign-in). When the Aura sign-in has ended it says **Signed out**, with **Sign in again** right there. The tab asks the
-agent service for the account again after the setup, after a sign-out, at every connection and when the Settings page
-opens. The Settings page ends with **Uninstall Autopilot** (see [Removing Autopilot](#removing-autopilot)).
+The **Settings** page starts with the **Local agent** card: whether the agent service runs (**Agent service: running**
+with its address; starting or installing; **Agent service: not installed** with **Install**; **The agent service
+didn’t start.** with **View logs**; **Agent service: starts when Autopilot connects**) and **Rerun setup** (the setup
+from its first step). The tab asks the agent service for the account again after the setup, at every connection and
+when the Settings page opens. The Settings page ends with **Uninstall Autopilot** (see
+[Removing Autopilot](#removing-autopilot)).
 
-The tab's look is Aura's "The Flatness" (dark only): flat fills and 1px rules, one amber accent (`#f0873a`), IBM Plex
+The tab's look is "The Flatness" (dark only): flat fills and 1px rules, one amber accent (`#f0873a`), IBM Plex
 Sans and IBM Plex Mono, 8px corners on cards and square controls. Its last row, on every page but the setup and the
 removal, is a **status line** that says what just happened for 8 seconds, in one line (its whole text as its tooltip):
 **Copied the report**, **Copied**, **Told the agent: … is not a bug**, **Showing …**, **Open the level to show this
@@ -191,7 +168,7 @@ The processes are watched on threads of their own: nothing waits on the editor's
    [The agent service](#the-agent-service)); **New run** then says **● CONNECTED** and the address at its foot, with
    **Disconnect**. Until then the connect card says what is happening (**Agent service**, **Not connected**:
    connecting, installing, starting, or why it can't, with what to do: **Install**, **Try again**, **Try now**,
-   **View logs**, **Get Aura**, **Start Aura**, **Stop**; disconnected after a run was shown: **Back to the last
+   **View logs**, **Start Aura** (with **Use with Aura** on), **Stop**; disconnected after a run was shown: **Back to the last
    run**), and **Advanced** unfolds the **Agent service URL**, the **Access token** and the **Agent service command**
    (kept when you press Enter or leave the field; the same settings as in Editor Preferences). A run shown while
    there is no connection says so in a bar over it (**Reconnecting to the agent service…** with **Details**, or **Not
@@ -212,14 +189,12 @@ The processes are watched on threads of their own: nothing waits on the editor's
      value.". The Time limit is the whole run's.
 
    The **Model** dropdown left of the Time limit (shown when the agent service offers a choice) is what the run plays
-   with: signed in to Aura, **Autopilot's own** model first (what runs play when you never pick), then the models
-   Aura's chat offers, billed as Aura bills them (one greyed with why when it can't play here); with your own keys,
-   each Coding Agent's models for your key. Your pick is kept for this project only (one for runs through Aura, one for
-   your own keys): other projects, and runs from other editors' Autopilot plugins, are not changed by it, and a project
+   with: each Coding Agent's models for your key (one greyed with why when it can't play here). Your pick is kept for
+   this project only: other projects, and runs from other editors' Autopilot plugins, are not changed by it, and a project
    you haven't picked in starts where the agent service says (the pair it remembers for this computer, if another
    plugin saved one, else its default model). An agent service started with
    `--model` starts the box on that model until you pick one in it (until the tab is closed: opened again, it starts on
-   `--model` again). A model this project kept that isn't offered now (e.g. while Aura's list hasn't come) leaves the
+   `--model` again). A model this project kept that isn't offered now (e.g. while the agent service's list hasn't come) leaves the
    box on the agent service's choice, and **Run** says so on the status line. **Run again** plays the run's own model.
 
    The agent service reads the command line's prompts the same way. Runs are real time: the game runs on while the
@@ -309,8 +284,9 @@ nothing. Older runs leave the history but keep their usage and bill for the Sett
 `Saved/Autopilot/Runs/.usage/ledger.json`), as Unity's and Godot's do. Each run's report files are written to `Saved/Playtest/<date-time>/`.
 
 **Settings** (the gear beside **New run**; **Back to runs** closes it) also lists **This project**'s runs with usage or
-a bill (**Time**, **Prompt**, **Billed**; **No usage yet.** when there are none; plain rows, nothing to pick): what Autopilot was billed for each through Aura (the agent service says it when the run is
-finished; two decimals, **< $0.01** below a cent, **—** for a BYOK run), and **Billed by Aura $X.XX**, their sum. The
+a bill (**Time**, **Prompt**, **Billed**; **No usage yet.** when there are none; plain rows, nothing to pick): the
+bill the agent service gave a run, if any (two decimals, **< $0.01** below a cent, **—** for none; runs with your
+local agent have none). The
 tokens the models used are still counted and saved with each run, for the agent service's reports, but the page no
 longer shows them. It also holds the [Data sharing](#data-sharing) choice, the **Research agent**, **Bug detectors**
 (see [Turning the detectors off](#turning-the-detectors-off)), then the card **Autopilot in Claude Code &
@@ -324,8 +300,8 @@ You can also run Autopilot from your own Claude Code or Codex, on your Claude or
 **Autopilot in Claude Code & Codex** says how ("One-time CLI setup to run Autopilot through Claude Code or Codex using
 your Claude or ChatGPT subscriptions, respectively."), with `autopilot connect claude` and `autopilot connect codex`,
 each with **Copy**. Then ask
-it, for example, "Use Autopilot to verify that the door opens with the red key." Runs still use your decision
-provider API key, or Aura. Keep this project open in the editor with the tab connected: such a run shows in the tab as
+it, for example, "Use Autopilot to verify that the door opens with the red key." Runs still use the local agent you
+set up. Keep this project open in the editor with the tab connected: such a run shows in the tab as
 one started from the prompt box would (from the Settings page too; the first-run setup, when open, stays until you
 finish it), with **Started from Claude Code** (or **Started from Codex**, **Started from your coding agent**) under
 its words, live and in its result, and in the history like any run. **Stop** and steering work on it as on any run.
@@ -360,13 +336,12 @@ Three choices are machine-wide rather than per project, in `Autopilot/preference
 
 | key | what it does |
 |---|---|
-| `share_data` | Share runs' data (default `true`); see [Data sharing](#data-sharing). Sent as `share` in every connection's hello. `-PlaytestShare=0` or `1` overrides it for a command-line run. |
-| `research_agent` | Runs have the research agent: while the agent works, and above all while a harness plays, a second model reads the game's code and tells the agent what it finds, for the next harness. It reaches harder goals in fewer attempts, at a higher cost. Absent until you choose on the Settings page (**Research agent**); until then runs have it, through the Aura app (**Use with Aura**) and on this plugin's own agent service alike, and the switch shows on. Sent as `research` in a connection's hello once chosen. `-PlaytestResearch=0` or `1` overrides it for a command-line run. |
-| `access` | How you chose to run the agent in the setup: `aura` or `own_keys`. The agent service reads it before every run (`aura`: runs go through Aura, on the sign-in it keeps). |
+| `share_data` | Kept for older agent services and sent as `share` in every connection's hello (`-PlaytestShare=0` or `1` overrides it for a command-line run); this agent service sends no run data either way (see [Data sharing](#data-sharing)). |
+| `research_agent` | Runs have the research agent: while the agent works, and above all while a harness plays, a second model reads the game's code and tells the agent what it finds, for the next harness. It reaches harder goals in fewer attempts, at a higher cost. Absent until you choose on the Settings page (**Research agent**); until then runs have it and the switch shows on. Sent as `research` in a connection's hello once chosen. `-PlaytestResearch=0` or `1` overrides it for a command-line run. |
+| `access` | How you chose to run the agent in the setup: `own_keys`, the local agent (an `aura` left by an older setup runs the local agent too). |
 | `onboarded` | The setup was finished or skipped. |
 
-The setup's API keys go to `Autopilot/autopilot.env` in the same folder: `TYPESAFE_API_KEY=...` for the decision provider,
-`AUTOPILOT_AGENT=claude`, `=codex` or `=opencode` for the Coding Agent, for OpenCode only `AUTOPILOT_OPENCODE_PROVIDER=` the LLM
+The setup's choices go to `Autopilot/autopilot.env` in the same folder: `AUTOPILOT_AGENT=claude`, `=codex` or `=opencode` for the Coding Agent, for OpenCode only `AUTOPILOT_OPENCODE_PROVIDER=` the LLM
 provider picked (`anthropic`, `openai`, `opencode` for OpenCode Zen, `openrouter`, `deepseek` or `google` for Gemini),
 and the LLM key under its provider's name: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENCODE_API_KEY`,
 `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY` or `GEMINI_API_KEY` (Claude Code's is Anthropic's, Codex's OpenAI's). A key left
@@ -377,13 +352,8 @@ logs, and its installer's, are in `Autopilot/logs/`.
 
 ## Data sharing
 
-When sharing is on (the default), "Enabling this sends recordings, screenshots, and agent traces and memories to the
-developers of Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the
-run." (the agent's traces include the parts of your code it read); the text export of the game's
-code never is. Runs
-through Aura also follow your Aura Privacy setting. Turn it off on the Settings page (**Share runs to improve Autopilot**) or in the
-first-run setup; the plugin tells the agent service in its hello, so a change applies from the next connection (the tab
-reconnects by itself when no run is going). For a command-line run, `-PlaytestShare=0` turns it off.
+Nothing is shared. Run recordings, screenshots, agent traces and memories stay on this computer (the setup's Privacy
+settings and the Settings page's **Run data** card say so), and the text export of the game's code never leaves it.
 
 ## Recording and screenshots
 
@@ -569,19 +539,17 @@ service, and from there to whichever model provider it is configured to use.
 ## Removing Autopilot
 
 **From this computer**: the Settings page's last section, **Uninstall Autopilot**, has **Uninstall** (not while a run
-goes). It asks first, in place (**Uninstall Autopilot from this computer?**, "Removes the agent service, your keys,
-your Aura sign-in and your setup choices, for every project.", **Uninstall** or **Cancel**), with **[Optional] Delete Autopilot's memories for all projects in this machine across all editors. I understand that this action is
+goes). It asks first, in place (**Uninstall Autopilot from this computer?**, "Removes the agent service, your keys
+and your setup choices, for every project.", **Uninstall** or **Cancel**), with **[Optional] Delete Autopilot's memories for all projects in this machine across all editors. I understand that this action is
 destructive and deletes Autopilot's memories for my entire team.** (unchecked each time it asks). Then it runs `autopilot
 uninstall --yes` (with `--keep-memory` when that is left unchecked: the memories are kept), hidden, from the temporary
 folder, with its output in `autopilot-uninstall-<date-time>.log` there. That removes, for every project and editor on
-the computer: the agent services running (never the Aura app's), your Aura sign-in (ended on Aura's side too), the
+the computer: the agent services running, the
 settings folder (`Autopilot/` in your user settings folder: keys, setup choices, logs and, when checked, what
 Autopilot learned) and the `autopilot` command, with the copies of it earlier updates on Windows set aside and
-couldn't delete yet. When it is checked, the memories are deleted on this computer and also
-the copy kept with Aura for your team (and this install's copy kept for your own keys), and it also removes what each
+couldn't delete yet. When it is checked, the memories are deleted on this computer, and it also removes what each
 game's plugin keeps about the runs in its project (below: the run history, reports, recordings and the codex export),
-for every project the agent service has run, and the tab forgets its runs at once. Shared runs not sent yet are sent
-first (those that can't be sent now go with the rest); shared run data already sent is never deleted. Without the agent
+for every project the agent service has run, and the tab forgets its runs at once. Without the agent
 service installed, the plugin removes the settings folder itself (`memory/` too, when checked). uv and Bun, which the
 installer may have added, stay: other programs may use them.
 
@@ -685,7 +653,7 @@ The plugin has three modules:
 | `Public/PlaytestPreferences.h`, `Private/PlaytestPreferences.cpp` | `preferences.json` (setup, data sharing), `autopilot.env` (the setup's keys, Coding Agent and LLM provider: written, merged, read back) and the agent service's `usage` counts |
 | `Public/PlaytestAura.h`, `Private/PlaytestAura.cpp` | Use with Aura: where the Aura app's agent service listens, starting Aura; the user settings folder (`SettingsDir`) |
 | `Public/PlaytestAgentService.h`, `Private/PlaytestAgentService.cpp` | the agent service the editor starts: finding the `autopilot` command, its start and install command lines, `brain.json` and its process, the logs; `FPlaytestAgentService` starts, installs and watches it |
-| `Public/PlaytestAccount.h`, `Private/PlaytestAccount.cpp` | the `account`, `aura_sign_in` and `bill` frames (how runs go, the keys, Coding Agent and LLM provider BYOK runs use, the Aura sign-in the agent service does, what Autopilot billed through Aura), the setup's Coding Agents and LLM providers, and how sums of money show |
+| `Public/PlaytestAccount.h`, `Private/PlaytestAccount.cpp` | the `account` and `bill` frames (how runs go, and the key, Coding Agent and LLM provider the local agent uses), the setup's Coding Agents and LLM providers, and how sums of money show |
 | `Public/PlaytestInspect.h`, `Private/PlaytestInspect.cpp` | parsing the policy log messages (`jev`, `memory`, `memories`) off the game thread |
 | `Public/PlaytestJson.h`, `Private/PlaytestJson.cpp` | JSON reading and writing, and converting Unreal properties to and from JSON |
 | `Private/PlaytestInternal.h` | declarations shared by the files above |
@@ -702,8 +670,8 @@ The plugin has three modules:
 | `Private/SPlaytestPanel.h/.cpp` | the tab's main widget: first-run setup (account, agent service, privacy settings, first run), connect card, composer, live view, result, Settings page with its account corner |
 | `Private/SPlaytestPolicyLog.h/.cpp` | the policy log view |
 | `Private/SPlaytestVideo.h/.cpp` | a run's recording in its result: the Media Framework player (`UMediaPlayer`, `UFileMediaSource`, `UMediaTexture` through a brush), letterboxed in its screen (230 px; 200 narrow), with its controls |
-| `Private/AutopilotPanelTests.cpp` | automation tests: every page laid out at 320 to 1400 px wide (nothing past the edges; Uninstall asked, and what the tab shows while and after it uninstalls; the BYOK keys and the Coding Agent stacked, the LLM provider dropdown and key on one row, each key's hint and each provider's name fitting its box, with each agent; the Settings page with long bills, BYOK with and without keys, with each agent and LLM provider), where the dropdowns start, picks over them, the provider each agent locks, the LLM key emptied when its provider changes, and a run's bill kept, saved and summed; every stage name of the Live page given the room it needs, the steer box taking words at every stage (its one hint fitting the box), Send and Redirect at the Rollout only (one Steer button and the old hint without the agent service's steer_mode), its words kept, the composer's hint fitting its box, the kind's tag and **Duration** following the words (no explaining lines), the gear beside **New run** at every width (no **Rerun setup** outside the Settings page), **Harness attempts** on the Live page, the Settings page's billing period, no usage table, this project's runs with their bills, what sharing sends (as the setup says it) and no time limit (each run's is the prompt box's), the result with and without a recording (the line saying why there is none wrapping inside the tab, never while the run goes on or with a player) and with and without findings (the agent's **Found**, **Engine findings · n** with ×n; nothing with none); the kind of run each text asks for and its start frame (`Editor.RunKind`); the end of a run: "Saving what it learned to memory" as the report, the memory line, the recording copied and saved, why a run has none (as the agent service said; else nothing) decided, saved and read back, the history's harness attempts, the copied report's findings (a detector with more than three kinds on one line naming every kind) (`Editor.RunEnd`); steering only at the Rollout, stage by stage as the status lines come (`Editor.Steer`); the gears opening and closing the Settings page, **Rerun setup** on it (one button, whatever the account) opening the setup at step 1, disabled while a run goes, BYOK as the mode's one name, the setup's privacy words (what sharing sends) and no explaining paragraphs in any step (`Editor.RerunSetup`); the connect card's states, each with its words and buttons (**Reconnect** after Disconnect, never a **Connect** to press, **Stop**), **Advanced**, no Aura line (`Editor.Connect`); the status line (said, gone after 8 s), the Feed tab's steer box saying the Live page's words, **Back to the last run** (`Editor.StatusLine`); the Aura card's **Use Aura app** before **Sign in with browser**, Explore's 10 minutes, step 3's **Next** or **Finish** and the stepper's 4th step by what the memory holds, step 4 waiting (**Skip**), offering the Explore run with the memory empty (**Explore and finish** sending the composer's start frame for "Explore" with the minutes, not while a run goes; **Skip and finish**) and closing by itself when the memory holds something (`Editor.FirstRun`); step 4 laid out at every size, waiting and offering (`Editor.Layout`); **Uninstall Autopilot** last on the Settings page, asked in place (what it removes, **Delete Autopilot's memories** unchecked each time it asks), not while a run goes, and what the tab shows while and after it removes, in place of the setup too, with **View logs**, **Set up again** (the setup's step 1) and **Cancel** (`Editor.Remove`); a run the user's own Claude Code or Codex started (`run_started`): a run of the tab's, shown from wherever the tab was (the Settings page too; the first-run setup stays), its words and **Started from Claude Code**, **Codex** or **your coding agent** under them, live and in its result, kept in the history; nothing while a run goes; the card **Claude Code and Codex** after Data sharing and before Uninstall, its words in order, each command's **Copy** copying it; what sharing sends for those runs (`Editor.RunStarted`); the activity feed: each `activity` frame a line under its stage (which drives the stage track), a call and its result one line with two folds, a frame sent again changing nothing, an orphan result its own line, the Feed tab's headings with their counts, the folds' words, what the hello asks for (`activity_since`), a run saved and read back with its events (`Editor.Activity`) |
-| `Private/AutopilotStyle.h/.cpp`, `Private/AutopilotWidgets.h` | the tab's look, Aura's "The Flatness" (dark only: flat fills, 1px rules, one amber accent `#f0873a`; every color a named token), its fonts (sizes in the design's px), icons, brushes (8px corners on plates, square controls, a pill only for the switch) and small shared widgets (buttons, tags, plates, the switch, the check box, the spinner, tooltips) |
+| `Private/AutopilotPanelTests.cpp` | automation tests: every page laid out at 320 to 1400 px wide (nothing past the edges; Uninstall asked, and what the tab shows while and after it uninstalls; the Coding Agent above the LLM provider dropdown and key on one row, each key's hint and each provider's name fitting its box, with each agent; the Settings page with long bills, the local agent card with and without a key, with each agent and LLM provider), where the dropdowns start, picks over them, the provider each agent locks, the LLM key emptied when its provider changes, and a run's bill kept, saved and summed; every stage name of the Live page given the room it needs, the steer box taking words at every stage (its one hint fitting the box), Send and Redirect at the Rollout only (one Steer button and the old hint without the agent service's steer_mode), its words kept, the composer's hint fitting its box, the kind's tag and **Duration** following the words (no explaining lines), the gear beside **New run** at every width (no **Rerun setup** outside the Settings page), **Harness attempts** on the Live page, the Settings page's billing period, no usage table, this project's runs with their bills, what sharing sends (as the setup says it) and no time limit (each run's is the prompt box's), the result with and without a recording (the line saying why there is none wrapping inside the tab, never while the run goes on or with a player) and with and without findings (the agent's **Found**, **Engine findings · n** with ×n; nothing with none); the kind of run each text asks for and its start frame (`Editor.RunKind`); the end of a run: "Saving what it learned to memory" as the report, the memory line, the recording copied and saved, why a run has none (as the agent service said; else nothing) decided, saved and read back, the history's harness attempts, the copied report's findings (a detector with more than three kinds on one line naming every kind) (`Editor.RunEnd`); steering only at the Rollout, stage by stage as the status lines come (`Editor.Steer`); the gears opening and closing the Settings page, **Rerun setup** on it (one button, whatever the account) opening the setup at step 1, disabled while a run goes, BYOK as the mode's one name, the setup's privacy words (what sharing sends) and no explaining paragraphs in any step (`Editor.RerunSetup`); the connect card's states, each with its words and buttons (**Reconnect** after Disconnect, never a **Connect** to press, **Stop**), **Advanced**, no Aura line (`Editor.Connect`); the status line (said, gone after 8 s), the Feed tab's steer box saying the Live page's words, **Back to the last run** (`Editor.StatusLine`); the Aura card's **Use Aura app** before **Sign in with browser**, Explore's 10 minutes, step 3's **Next** or **Finish** and the stepper's 4th step by what the memory holds, step 4 waiting (**Skip**), offering the Explore run with the memory empty (**Explore and finish** sending the composer's start frame for "Explore" with the minutes, not while a run goes; **Skip and finish**) and closing by itself when the memory holds something (`Editor.FirstRun`); step 4 laid out at every size, waiting and offering (`Editor.Layout`); **Uninstall Autopilot** last on the Settings page, asked in place (what it removes, **Delete Autopilot's memories** unchecked each time it asks), not while a run goes, and what the tab shows while and after it removes, in place of the setup too, with **View logs**, **Set up again** (the setup's step 1) and **Cancel** (`Editor.Remove`); a run the user's own Claude Code or Codex started (`run_started`): a run of the tab's, shown from wherever the tab was (the Settings page too; the first-run setup stays), its words and **Started from Claude Code**, **Codex** or **your coding agent** under them, live and in its result, kept in the history; nothing while a run goes; the card **Claude Code and Codex** after Data sharing and before Uninstall, its words in order, each command's **Copy** copying it; what sharing sends for those runs (`Editor.RunStarted`); the activity feed: each `activity` frame a line under its stage (which drives the stage track), a call and its result one line with two folds, a frame sent again changing nothing, an orphan result its own line, the Feed tab's headings with their counts, the folds' words, what the hello asks for (`activity_since`), a run saved and read back with its events (`Editor.Activity`) |
+| `Private/AutopilotStyle.h/.cpp`, `Private/AutopilotWidgets.h` | the tab's look, "The Flatness" (dark only: flat fills, 1px rules, one amber accent `#f0873a`; every color a named token), its fonts (sizes in the design's px), icons, brushes (8px corners on plates, square controls, a pill only for the switch) and small shared widgets (buttons, tags, plates, the switch, the check box, the spinner, tooltips) |
 
 **`Source/AutopilotCodex`** (editor only): the `AutopilotCodex` commandlet, which exports a project's Blueprints
 (as pseudo-code), input assets, data tables and maps as text without the game running:
@@ -730,5 +698,5 @@ It lives in its own module because commandlets are looked up before `PostEngineI
 | `Private/AutopilotCodexMaps.cpp` | `maps.txt`: the actors placed in each map |
 
 `Resources/` holds the tab's icons and fonts, IBM Plex Sans (Regular, Medium, SemiBold) and IBM Plex Mono (Regular,
-Medium), Aura's, and JetBrains Mono for the marks those two lack (● ◀ ▶ ◂ ▾) (the fonts are under the SIL Open Font
+Medium), and JetBrains Mono for the marks those two lack (● ◀ ▶ ◂ ▾) (the fonts are under the SIL Open Font
 License; see the `*-OFL.txt` files next to them).

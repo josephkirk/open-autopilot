@@ -56,12 +56,11 @@ and is never saved.
    error; only one that refuses the dock (a wrong access token) is, with **Try again**. Above a finished run, a line
    gives the command for the next run. **Disconnect** is in the **⋮** menu; a disconnected dock shows **Connect**.
 3. **First-run setup**: when the agent service says this computer isn't set up (and the dock hasn't been through the
-   setup), the setup takes the dock's place. **1 Account**: **Sign in with Aura** (the agent service signs in to Aura
-   in your browser) or **Create Account** (Aura's sign-up address, to open in your browser: a Roblox plugin can't open
-   one), or **Bring your own keys (BYOK)**: the decision provider key (TypeSafe), the Coding Agent (OpenCode, Claude Code
-   or Codex), the LLM provider and its key. **2 Agent service**: ready once the dock is connected (else the command to run, and a wait for it).
-   **3 Privacy settings**: whether to share runs, and a recap; **Next** has the agent service save the choices
-   (`preferences.json` and, for BYOK, `Autopilot/autopilot.env`: the plugin can't write files, so it sends them in a
+   setup), the setup takes the dock's place. **1 Account**: the **Local agent setup** card: the Coding Agent (OpenCode,
+   Claude Code or Codex), the LLM provider and, optionally, its key. Nothing signs in anywhere: runs use the agent
+   harness on this computer, and decisions run on the local Imajev model. **2 Agent service**: ready once the dock is connected (else the command to run, and a wait for it).
+   **3 Privacy settings**: "Run recordings and memories stay on this computer.", and a recap (**Local agent**); **Next**
+   has the agent service save the choices (`preferences.json` and `Autopilot/autopilot.env`: the plugin can't write files, so it sends them in a
    `save_setup` frame). **4 First run**: while the agent service remembers nothing of this place, an Explore run is
    offered. **Rerun setup** (the **⋮** menu, or the Settings page) shows it again.
 4. **New run**: describe what to test in the prompt box and press **Run**. The words are sent as typed (a `start` frame
@@ -69,14 +68,12 @@ and is never saved.
    brief** has words); the agent service reads which kind of run it is and the run shows it (VERIFY, GOAL, EXPLORE).
    **Time limit** is the run's minutes in all (1-600, 30 by default), kept for the next run.
    The **Model** field left of the Time limit (shown when the agent service offers a choice) is what the run plays
-   with: signed in to Aura, **Autopilot's own** model first (what runs play when you never pick), then the models Aura's
-   chat offers, billed as Aura bills them (one greyed with why when it can't play here); with your own keys, each Coding
-   Agent's models for your key. Your pick is kept for this place only (the plugin's settings, under the place's id, one
-   for runs through Aura and one for your own keys): other places, and runs from other editors' Autopilot plugins, are
+   with: each Coding Agent's models for your key (one greyed with why when it can't play here). Your pick is kept for
+   this place only (the plugin's settings, under the place's id): other places, and runs from other editors' Autopilot plugins, are
    not changed by it, and a place you haven't picked in starts where the agent service says (the pair it remembers for
    this computer, if another plugin saved one, else its default model). An agent service started with `--model` starts
    the field on that model until you pick one in it (until the plugin reloads). A model this place kept that isn't
-   offered now (e.g. while Aura's list hasn't come) leaves the field on the agent service's choice, and **Run** says so
+   offered now (e.g. while the agent service's list hasn't come) leaves the field on the agent service's choice, and **Run** says so
    on the status line. **Run again** plays the run's own model. A place that isn't published yet has no id: its pick is
    kept under the place's name, so unpublished places with the same name (two new Baseplates) share one pick, and a
    place's pick doesn't follow it when it is published (the plugin keeps nothing in the place itself to tell them apart).
@@ -123,13 +120,13 @@ test. The edit dock comes back when play stops, however it stops: the client say
 
 ### Settings
 
-The gear opens the Settings page: the **Account** (Aura and what it billed this period, your own keys, or not set up;
-the agent service's state; **Rerun setup**, **Sign out**), this place's runs and what Aura billed for each, and:
+The gear opens the Settings page: the **Local agent** card (the LLM key saved on this computer, with its Coding Agent
+and provider; the agent service's state; **Rerun setup**), this place's runs, and:
 
 | Setting | What it does |
 |---|---|
-| **Share runs to improve Autopilot** | The agent service's shared privacy preference, saved for every editor; an existing opt-out is preserved. |
-| **Research agent** | Whether the agent service runs its research agent during runs (the `hello`'s `research`): more difficult goals in fewer attempts, at a higher cost.  Unset until you flip it, and the `hello` leaves `research` out (the agent service decides: on, its own and the Aura app's alike); the switch shows on until then.  Sent again at once, for the next run. |
+| **Run data** | "Run recordings and memories stay on this computer." Nothing is sent. |
+| **Research agent** | Whether the agent service runs its research agent during runs (the `hello`'s `research`): more difficult goals in fewer attempts, at a higher cost.  Unset until you flip it, and the `hello` leaves `research` out (the agent service decides: on); the switch shows on until then.  Sent again at once, for the next run. |
 | **Bug detectors** | This project's: whether the game's detectors (`detectors` below) watch for falls out of the world, teleports, freezes and errors while Autopilot plays it, and report them as bugs.  The agent service keeps it in the project's `detectors.json` (`enabled`) and says it in each `memory_state` (`detectors`; an older agent service says nothing: on).  Flipping it sends `{"type": "detectors", "enabled": ...}`, which the game's detectors take at once, a run going on too; the switch shows it flipped until the agent service's next `memory_state` says it as saved.  Changed only while connected (it shows the last value it was told), and only with an agent service whose `welcome` lists `"detectors"` in its `features`: an older one would ignore the message and the game's detectors would go on running, so the switch shows them on, can't be flipped, and the card says "The agent service in use is older than this plugin and can't turn them off." |
 | **Design brief** · optional | How the game is meant to work: its design, the rules players are told.  Explorations report what differs from it as a bug.  Sent with every run as the `start`'s `design_brief`, trimmed; kept as typed. |
 | **Show Policy Log** | On by default: the Policy log tab, and the `hello`'s `inspect` (the agent service sends policy steps only when asked).  Sent again at once: applies to the run going on too. |
@@ -368,7 +365,7 @@ All paths are under `plugin/roblox/`.
 | `src/Mirror.luau` | The dock during a playtest: drawn by player 1's client from the edit dock's snapshot and events (over the editor's pipe), its actions sent back; the edit dock hidden while it draws, shown again when it stops. |
 | `src/RunPage.luau`, `src/PolicyLog.luau` | The run page: Live (stages, now, harness attempts, Stop, steer), Result, Feed, and the Policy log. |
 | `src/SettingsPage.luau`, `src/SetupPage.luau` | The Settings page and the first-run setup. |
-| `src/Theme.luau`, `src/RunModel.luau` | The dock's look (Aura's palette, fonts, controls) and its runs without UI (status lines, verdicts, policy steps, the report). |
+| `src/Theme.luau`, `src/RunModel.luau` | The dock's look (its palette, fonts, controls) and its runs without UI (status lines, verdicts, policy steps, the report). |
 | `src/Host.luau` | A play session's side joined to the pipe: requests answered in threads of their own, events once a frame, attach and detach. |
 | `src/Client.luau` | The client's ops: input (keys, holds, the mouse, the gamepad), touch, device, move, watch, view, screen, ui, pointer, find, transforms, trace, pose, movement, context, pause, capture, record. |
 | `src/Server.luau` | The server's ops: rc, find, transforms, pause, ending the play session. |

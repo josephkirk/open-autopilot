@@ -61,14 +61,12 @@ From a copy of this repository: in the Package Manager choose **+ > Install pack
    line reads *RUN*, then *VERIFY*, *GOAL* or *EXPLORE*.
 
    The **Model** button left of the Time limit (shown when the agent service offers a choice) is what the run plays
-   with: signed in to Aura, **Autopilot's own** model first (what runs play when you never pick), then the models Aura's
-   chat offers, billed as Aura bills them (one greyed with why when it can't play here); with your own keys, each Coding
-   Agent's models for your key. Your pick is kept for this project only (`UserSettings/AutopilotPlaytest.json`, beside
-   the Time limit, one for runs through Aura and one for your own keys): other projects, and runs from other editors'
+   with: each Coding Agent's models for your key (one greyed with why when it can't play here). Your pick is kept for
+   this project only (`UserSettings/AutopilotPlaytest.json`, beside the Time limit): other projects, and runs from other editors'
    Autopilot plugins, are not changed by it, and a project you haven't picked in starts where the agent service says
    (the pair it remembers for this computer, if another plugin saved one, else its default model). An agent service
    started with `--model` starts the box on that model until you pick one in it (until the editor closes: a run's Play mode keeps it).
-   A model this project kept that isn't offered now (e.g. while Aura's list hasn't come) leaves the box on the agent
+   A model this project kept that isn't offered now (e.g. while the agent service's list hasn't come) leaves the box on the agent
    service's choice, and **Run** says so on the status line. **Run again** plays the run's own model.
 
    Play mode plays the scene open in the editor, unless the prompt means another ("Explore the Harbor scene", "in
@@ -191,44 +189,27 @@ the agent asked for too: it goes on once the game plays again).
 ### Usage
 
 **Settings** is the gear beside **New run** above the **History** (lit while the page shows; also in the window tab's
-menu). Its **Rerun setup**, on the Account card, opens the first-run setup from its first step (Account: sign in with
-Aura, the Aura app, or BYOK); while a run goes it is greyed and opens nothing (its tooltip: *Finish or stop the run
+menu). Its **Rerun setup**, on the Account card, opens the first-run setup from its first step (Account: the local agent);
+while a run goes it is greyed and opens nothing (its tooltip: *Finish or stop the run
 first*), as is the window tab's menu item.
 
-The Settings page starts with the **Account** card: how
-Autopilot runs on this computer, from the agent service's `account` frame and
-`preferences.json`. **Aura**: the email, what Autopilot billed the account this period when the agent service says
-(*Billing period (Oct 1 – Oct 31): $12.34 USD*; nothing when Aura couldn't say: the account frame's `bill` is null),
-under it Aura's words in red when the team is out of credits (the frame's `out_of_credits`, with **Add credits** first in
-the card's buttons when Aura names the page; the Aura app's card shows them too, and the composer shows them in a red
-callout over the prompt box, Run staying as it is: Aura checks again when a run starts), the agent service's line (*Agent service: running* and its address, *starts when Autopilot
-connects*, *not installed* with **Install**, a stop with **View logs**), **Rerun setup** (the setup from its first step; also with the Aura app
-and BYOK, not while a run goes) and **Sign out** (a red text button, confirmed in place: the sign-in is the
-computer's, so every editor here signs out). **Aura app**: the Aura app's agent service (you sign out in the app).
-**BYOK**: the saved keys' last four characters as the agent service reports them, with the Coding Agent and LLM
-provider its runs use (the frame's `coding_agent` and `llm_provider`; *OpenCode* and *Anthropic* when an older agent
-service doesn't say; a provider the window doesn't know is shown as its id) (*Saved on this computer: Decision
-provider ••••a91f · Coding Agent: OpenCode (Anthropic) ••••3c2e*, *… · Coding Agent: Claude Code (Anthropic) ••••3c2e*);
-none saved, just the tag and the buttons. **Not set up**:
-a primary **Rerun setup**. An Aura sign-in that ended shows **Signed out** with **Sign in again** (the browser sign-in, in
-place) and **Rerun setup**. The window asks the agent service for the account again (`{"type": "account"}`) on every
-connection, when the Settings page opens, after the setup's **Finish** or **Rerun setup**, after Use with
-Aura changes and after signing out, so the corner never shows an account from before a choice. Below it
-**This project · N runs** lists the project's runs with usage (Time, Prompt, Billed; rows to read, not to pick). For runs through Aura it shows what Autopilot was billed (the agent service's `bill` message,
-sent once a run through Aura is finished, before its result): *$0.59* in the run's Billed column (two decimals;
-*< $0.01* below a cent; *—* for a run Aura didn't bill), and *Billed by Aura $X.XX* (the sum of the runs' bills) beside
-the heading. The tokens each model used are kept with the run (not shown on the page). A bill that says
-`"billed": false` (Aura bills it later, or didn't) is kept but not shown; BYOK runs have none. A run's usage and bill
-are kept with it in the History and in `UserSettings/AutopilotUsage.json` (per user and project, across editor
-restarts; entries from before bills load as before). Then **Share runs to improve Autopilot**, where sharing is turned on or off later with its switch, *Data sharing on*
-or *Data sharing off* beside it (*Enabling this sends
-recordings, screenshots, and agent traces and memories to the developers of Autopilot. For runs from your own Claude
-Code or Codex, the agent traces are its conversation during the run.*, as in the setup; a change applies from the next
-connection). Then **Research agent**, where the research agent (a model that reads the game's code while harnesses
+The Settings page starts with the **Local agent** card (the *Local* tag, *Local agent setup*), from the agent
+service's `account` frame and `preferences.json`: the key it has, with the Coding Agent and LLM provider its runs use
+(the frame's `coding_agent` and `llm_provider`; *OpenCode* and *Anthropic* when an older agent service doesn't say; a
+provider the window doesn't know is shown as its id) (*Saved on this computer: Coding Agent: OpenCode (Anthropic)
+••••3c2e*; nothing when none is saved), the agent service's line (*Agent service: running* and its address, *starts
+when Autopilot connects*, *not installed* with **Install**, a stop with **View logs**) and **Rerun setup** (the setup
+from its first step, not while a run goes). The window asks the agent service for the account again
+(`{"type": "account"}`) on every connection, when the Settings page opens and after the setup's **Finish** or
+**Rerun setup**. Below it **This project · N runs** lists the project's runs with usage (Time, Prompt, Billed; rows to
+read, not to pick): the bill the agent service gave a run, if any (*$0.59*, two decimals; *< $0.01* below a cent; *—*
+for none; runs with your local agent have none). The tokens each model used are kept with the run (not shown on the
+page). A run's usage and bill are kept with it in the History and in `UserSettings/AutopilotUsage.json` (per user and
+project, across editor restarts). Then **Run data** (*Data sharing off*; *Run recordings and memories stay on this
+computer.*, as in the setup: nothing is sent). Then **Research agent**, where the research agent (a model that reads the game's code while harnesses
 play) is turned on or off with the same switch, *Research agent on* or *Research agent off* beside it (*Enabling the
 research agent allows Autopilot to achieve more difficult goals with fewer attempts, but at a higher cost.*). Until
-you flip it, it shows what runs do by default: on, through the Aura app (Use with Aura) and on this plugin's own
-agent service alike, signed in to Aura or on your own keys. Once flipped, your choice
+you flip it, it shows what runs do by default: on. Once flipped, your choice
 is saved and wins either way; a change applies from the next connection). Then **Bug detectors**, a switch (*Bug
 detectors on* / *Bug detectors off*; *During gameplay, Autopilot watches for potential bugs and reports them. You can enable/disable this per-project.*): whether the game's
 detectors run for this project. The agent service keeps it (the project's `detectors.json`) and says it in every
@@ -253,52 +234,38 @@ Autopilot](#removing-autopilot)).
 Until it is done the window shows a short setup in place of its content (**Rerun setup** on the Settings page or in
 the window tab's menu opens it again). A stepper on top shows where you are (`1 ACCOUNT`, `2 AGENT SERVICE`,
 `3 PRIVACY SETTINGS`, and `4 FIRST RUN` unless the agent service has said it remembers this game already; a step done
-shows its choice: `1 ACCOUNT · AURA`, `· AURA APP` or `· BYOK`). Every step has the same column, whatever it holds:
+shows its choice: `1 ACCOUNT · LOCAL`). Every step has the same column, whatever it holds:
 the window's width up to 600 px, centred beyond it (the scroll bar's room is kept on every step; the bar shows only on
 a step that scrolls).
 
-In short: choose **Create Account** (or **Sign in**) with Aura, the recommended way; the agent service is set up, then
-you sign up or sign in in your browser; *Agent service ready*, **Continue**; choose whether to share your runs; then,
+In short: pick the Coding Agent that runs on your machine (Claude Code, Codex or OpenCode) and, if you want, its LLM
+key, **Continue**; the agent service is set up (*Agent service ready*, **Continue**); the privacy step says run data
+stays on this computer; then,
 optionally, a first exploration run (10 minutes unless changed), which is safe to skip. Then type your first prompt
 (see [Use it in the editor](#use-it-in-the-editor)). In detail:
 
-1. **Account.** *Sign in with Aura* (*Autopilot is maintained by the developers behind Aura, the multiagent AI solution to Unreal and Unity game development. You can use your Aura subscription to run Autopilot. New users get free Aura credits.*) is billed to your Aura plan:
-   - **Create Account** (the default), the Aura app installed or not, opens Aura's account creation page in your
-     browser (on the Aura server the agent service signs in to: `AUTOPILOT_AURA_SERVER` in autopilot.env, else the
-     package's, else https://app.tryaura.dev); the card then says *Finish creating your Aura account* and *Once you
-     have created your account, sign in and start using Autopilot*, with **Sign in**.
-   - **Sign in** signs in through your browser. The window never sees Aura's tokens: it asks the
-     agent service (`aura_sign_in`), which opens Aura's sign-in page and keeps the sign-in
-     for the computer. When the agent service isn't running yet the card (*Getting ready*) first installs it
-     (*Setting up the agent service…*) and starts it (*Starting the agent service…*). Then *Finish signing in in your browser…* with the
-     page's link (**Copy link**, **Open again**, **Cancel**); signed in, *Signed in as* your email with **Continue**
-     and **Use another account** (signed out, then `aura_sign_in` with `another_account`: Aura's page is asked to let
-     you pick the account; while it waits the card adds *If the page shows the wrong account, sign out of Aura in your
-     browser, then open the sign-in page again.*); a problem says what happened in one line with **Try again**.
-   - *Bring your own keys (BYOK)* (folded, **Show** opens it and **Hide** folds it again; dimmed after signing in;
-     hidden while a sign-in gets ready or waits, back with **Cancel**): **Decision provider API key**, under it **Coding Agent** (a dropdown: *Claude
-     Code*, *Codex* or *OpenCode*), and under that **LLM provider API key**, each full width, the LLM key with its
-     provider in a dropdown before it on its row. Claude Code shows *Anthropic* there and Codex *OpenAI*, locked;
-     OpenCode lets you pick *Anthropic*, *OpenAI*, *OpenCode Zen*, *OpenRouter*, *DeepSeek* or *Gemini*. Switching the
-     agent sets the provider it needs; back on OpenCode, the provider last picked for it comes back. The dropdowns start
-     on what the agent service's `account` frame says (`coding_agent`, and `llm_provider` for OpenCode), else what
-     `autopilot.env` names (`AUTOPILOT_AGENT`, `AUTOPILOT_OPENCODE_PROVIDER`), else OpenCode with Anthropic (an agent or provider
-     the window doesn't know: OpenCode, Anthropic). **Use my keys** merges them into `Autopilot/autopilot.env` in your
-     user settings folder, which the agent service reads before each run: `TYPESAFE_API_KEY`, always `AUTOPILOT_AGENT`
-     (`claude`, `codex` or `opencode`), `AUTOPILOT_OPENCODE_PROVIDER` (`anthropic`, `openai`, `opencode`, `openrouter`,
-     `deepseek` or `google`) only with OpenCode (with Claude Code or Codex that line is left as it is), and the LLM key
-     under the shown provider's name (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`,
-     `DEEPSEEK_API_KEY` or `GEMINI_API_KEY`). A key left empty (it is set where the agent service runs) keeps its
-     line, and other providers' key lines are kept. Then step 2.
+1. **Account.** *Local agent setup*: **Coding Agent** (a dropdown: *Claude Code*, *Codex* or *OpenCode*), and under it
+   **LLM provider API key**, each full width, the LLM key with its provider in a dropdown before it on its row. Claude
+   Code shows *Anthropic* there and Codex *OpenAI*, locked; OpenCode lets you pick *Anthropic*, *OpenAI*, *OpenCode
+   Zen*, *OpenRouter*, *DeepSeek* or *Gemini*. Switching the agent sets the provider it needs; back on OpenCode, the
+   provider last picked for it comes back. The dropdowns start on what the agent service's `account` frame says
+   (`coding_agent`, and `llm_provider` for OpenCode), else what `autopilot.env` names (`AUTOPILOT_AGENT`,
+   `AUTOPILOT_OPENCODE_PROVIDER`), else OpenCode with Anthropic (an agent or provider the window doesn't know: OpenCode,
+   Anthropic). **Continue** merges them into `Autopilot/autopilot.env` in your user settings folder, which the agent
+   service reads before each run: always `AUTOPILOT_AGENT` (`claude`, `codex` or `opencode`),
+   `AUTOPILOT_OPENCODE_PROVIDER` (`anthropic`, `openai`, `opencode`, `openrouter`, `deepseek` or `google`) only with
+   OpenCode (with Claude Code or Codex that line is left as it is), and the LLM key under the shown provider's name
+   (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY` or
+   `GEMINI_API_KEY`). A key left empty (it is set where the agent service runs, or Claude Code or Codex is signed in on
+   this computer) keeps its line, and other providers' key lines are kept. Decisions run on the local Imajev model:
+   there is no decision key. Then step 2.
 2. **Agent service** (*Set up the agent service*). Ready at once when it runs (*Agent service ready*, its address,
    **Continue**). Otherwise it is started, or, when it isn't on this computer (*Not installed on this computer*, *One-time
    installation takes approximately 1 minute.*), **Install** runs the installer the package carries (*Installing the agent service…*), then starts it; **I’ll do it later** goes on. A problem shows its message with **View logs** and **Try again**. A repository checkout has no
    installer: *No agent service found*, with the **Agent service command** field and **Start**, and *Or run
    `autopilot serve`* with **Copy**.
-3. **Privacy settings.** **Share my runs to improve Autopilot** (a switch; *Enabling this sends recordings, screenshots, and
-   agent traces and memories to the developers of Autopilot. For runs from your own Claude Code or Codex, the agent
-   traces are its conversation during the run.*; on by default; the code export itself is never sent);
-   a recap of steps 1 and 2 (e.g. *Account: Aura · you@studio.com*, or *BYOK*; *Agent service: Ready*); **Finish** when the agent service has
+3. **Privacy settings.** *Run recordings and memories stay on this computer.*; a recap of steps 1 and 2 (e.g.
+   *Account: Local agent*; *Agent service: Ready*); **Finish** when the agent service has
    said it remembers this game (its `memory_state`: earlier runs, notes or code of its own), else **Next**. Both save
    and connect as below.
 4. **First run** (*Let Autopilot learn your game*), only when the agent service remembers nothing about this game. It
@@ -311,12 +278,11 @@ optionally, a first exploration run (10 minutes unless changed), which is safe t
 
 **Finish** (or **Next**) writes `Autopilot/preferences.json` in your user settings folder (`%LOCALAPPDATA%` on Windows,
 `~/Library/Application Support` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere; the folder `brain.json` is in):
-`{"version": 1, "onboarded": true, "share_data": true|false, "access": "aura"|"own_keys"}` (merged with what is
+`{"version": 1, "onboarded": true, "share_data": true|false, "access": "own_keys"}` (merged with what is
 there), shared by the Unreal, Unity and Godot plugins, then connects. `"research_agent": true|false` is absent until
 you choose on the Settings page's Research agent switch (merged the same way; a value that isn't a boolean counts as
-not chosen); until you choose, runs have it, through the Aura app (Use with Aura) and on this plugin's own agent
-service alike, signed in to Aura or on your own keys. Every connection's hello
-says `share` from it, and `research` only once you have chosen (left out, the agent service decides); a change applies from the next connection (the window connects again by itself when no run is going). Until the setup is
+not chosen); until you choose, runs have it. Every connection's hello
+says `share` from it (kept for older agent services: nothing is sent either way), and `research` only once you have chosen (left out, the agent service decides); a change applies from the next connection (the window connects again by itself when no run is going). Until the setup is
 done the editor doesn't connect by itself; from then on it always does (see [Connecting](#connecting)).
 
 Set up, but the agent service is gone from this computer (`uv tool uninstall autopilot` by hand, say): the first time
@@ -429,19 +395,17 @@ words as its tooltip; a change there is the window's too (URL, token and Use wit
 
 **Uninstall**, in the Settings page's last box (**Uninstall Autopilot**; greyed while a run goes), removes
 Autopilot from this computer, for every project and editor: confirmed in place (*Uninstall Autopilot from this computer?*, **Uninstall** or **Cancel**),
-with what it removes (*Removes the agent service, your keys, your Aura sign-in and your setup choices, for every
+with what it removes (*Removes the agent service, your keys and your setup choices, for every
 project.*) and **[Optional] Delete Autopilot’s memories for all projects in this machine across all editors. I understand that this action is destructive
 and deletes Autopilot’s memories for my entire team.** (unticked each time it asks: left unticked, the memories are kept, `--keep-memory`).
 **Uninstall** leaves the agent service and runs its own uninstall, `autopilot uninstall --yes [--keep-memory] --log <log>`
 (`autopilot/uninstall.py`), with the command the window starts the agent service with, with no window, from the
 system's temporary folder, its output in `<temp>/autopilot-uninstall-<yyyyMMdd-HHmmss>.log`. It stops the agent
-services running (never the Aura app's), sends the shared runs not sent yet, signs out of Aura, removes the
-`Autopilot/` settings folder (your keys, Aura sign-in, setup choices, logs and, with the box ticked, what Autopilot
-learned; the Aura app's `aura-brain.json` stays), and uninstalls the `autopilot` command, with the copies of it earlier updates on Windows set aside and couldn't delete yet. With the box ticked the memories are deleted on this computer and also the copy kept with Aura for
-your team (and this install's copy kept for your own keys), and it also removes what the package keeps about the runs
+services running (never the Aura app's), removes the
+`Autopilot/` settings folder (your keys, setup choices, logs and, with the box ticked, what Autopilot
+learned; the Aura app's `aura-brain.json` stays), and uninstalls the `autopilot` command, with the copies of it earlier updates on Windows set aside and couldn't delete yet. With the box ticked the memories are deleted on this computer, and it also removes what the package keeps about the runs
 in each project the agent service has run (the files below but the window's settings), and the window forgets its runs
-at once. **Shared run data already sent is never removed**; shared runs not sent yet that can't be sent now go with the
-rest. When the command isn't on this computer, the window empties the settings folder itself (`memory/` too with the
+at once. When the command isn't on this computer, the window empties the settings folder itself (`memory/` too with the
 box ticked; never `aura-brain.json`). In a terminal, `autopilot uninstall` (or `python -m
 autopilot uninstall` in a repository checkout) does the same, asking first.
 
@@ -590,7 +554,7 @@ unless it sets its own frame rate.
 | `Runtime/ScreenUI.cs` | `screen` (text on screen), `ui` and `ui_act` (uGUI and UI Toolkit controls) |
 | `Runtime/Detectors.cs` | bug detectors: log errors, NaN, falling out of the world, long falls, hitches, HUD counters, teleports, objects piling up, numbers out of their range or above their maximum |
 | `Runtime/Media.cs` | `record` (the `frame` messages) and `capture`: the game's view read back without waiting, encoded off the main thread |
-| `Runtime/Account.cs` | the agent service's `account` frame (with its period `bill`, `out_of_credits` and BYOK `coding_agent` and `llm_provider`), the Coding Agents (`CodingAgents`) and LLM providers (`LlmProviders`), the Aura sign-in's states (`aura_sign_in` frames), and bills as shown (`Billing`: money, the period's dates) |
+| `Runtime/Account.cs` | the agent service's `account` frame (with its period `bill`, `out_of_credits` and the local agent's `coding_agent` and `llm_provider`), the Coding Agents (`CodingAgents`) and LLM providers (`LlmProviders`), the Aura sign-in's states (`aura_sign_in` frames), and bills as shown (`Billing`: money, the period's dates) |
 | `Runtime/Preferences.cs` | `Autopilot/preferences.json` (sharing, the research agent, the first-run setup's choices) and `Autopilot/autopilot.env` (own model keys, the Coding Agent and the LLM provider) |
 | `Runtime/Codex.cs` | serving the project's files and the export (`codex_manifest`, `codex_read`) |
 | `Runtime/Frame.cs` | conversion to the kit frame (centimetres, Z up) |
@@ -611,7 +575,7 @@ unless it sets its own frame rate.
 | `Editor/AutopilotRecording.cs` | the run's recording on its Result page (VideoPlayer into a RenderTexture; without the Video module, its frames as a flipbook) |
 | `Editor/AutopilotSession.cs` | the run history, kept across script reloads (SessionState) and editor restarts (`UserSettings/AutopilotRuns/`) |
 | `Editor/AutopilotUsage.cs`, `AutopilotView.Settings.cs` | the Settings page: this project's runs and their Aura bills (each run's tokens per model kept), the ledger in `UserSettings/AutopilotUsage.json` |
-| `Editor/AutopilotView.Setup.cs` | the first-run setup (account, agent service, privacy settings, the first run) and the browser sign-in |
+| `Editor/AutopilotView.Setup.cs` | the first-run setup (the local agent, agent service, privacy settings, the first run) |
 | `Editor/AutopilotView.Account.cs` | the Settings page's Account card |
 | `Editor/AgentService.cs` | finding, installing and starting the agent service; following `brain.json` |
 | `Editor/Uninstall.cs`, `AutopilotView.Remove.cs` | Uninstall Autopilot from this computer (`autopilot uninstall`, or the settings folder emptied here), the removed state, the Settings page's Uninstall Autopilot box and the page saying how it went; the setup's Agent service step when the agent service is gone |
@@ -794,7 +758,7 @@ Unity.exe -batchmode -nographics -projectPath <project> -runTests -testPlatform 
 Among them, `AgentServiceTests` and `AccountTests` cover finding the `autopilot` command, which agent service a
 package that carries its own runs (the setting kept, its own installed rather than `PATH`'s, updated when another is
 installed, one running from another commit replaced, only an agent service's process stopped; a package without one
-as before), the start and install command lines, `brain.json`'s process matched to the one started, the logs kept, and the `account` / `aura_sign_in` frames
+as before), the start and install command lines, `brain.json`'s process matched to the one started, the logs kept, and the `account` frames
 driving the window's states. Two more run only when asked:
 
 - `AgentServiceLiveTests`, with `RG_PYTHON` set to a Python: starts `Tests~/fake_autopilot.py` as the Agent service
@@ -802,9 +766,8 @@ driving the window's states. Two more run only when asked:
   end noticed), and stops one only when it wrote the `brain.json` naming it (not with a `"started"` from before it
   started, nor without one), all in a temporary folder, never your `Autopilot` folder.
 - `AccountLiveTests`: `python plugin/unity/com.ramenvr.autopilot/Tests~/account_standin.py --unity <Unity.exe> --project
-  <project>` runs a stand-in agent service answering `account` and `aura_sign_in` frames as `autopilot/account.py` does
-  (no Aura, no browser) and the test against it: the welcome's `account` feature, a sign-in that works, signing out, a
-  cancelled sign-in.
+  <project>` runs a stand-in agent service answering `account` frames as `autopilot/account.py` does
+  and the test against it: the welcome's `account` feature and the account frame.
 
 Each script also runs alone: without `--exe` / `--project` it makes the test game itself and deletes it afterwards,
 or it takes a game you made with `testgame.py --dir <folder>` (`smoke.py player --exe <folder>/Build/OrbCourse.exe`,

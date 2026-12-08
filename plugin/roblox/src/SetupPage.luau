@@ -192,10 +192,8 @@ local function btn(text: string, variant: string, onClick: () -> (), disabled: b
 end
 
 local function accountWord(s: any): string
-	if s.access == "aura" then
-		return "AURA"
-	elseif s.access == "own_keys" then
-		return "BYOK"
+	if s.access == "own_keys" then
+		return "LOCAL"
 	end
 	return ""
 end
@@ -302,10 +300,8 @@ end
 local function recap(d: any): { string }
 	local s = state(d)
 	local who = "Not chosen yet"
-	if s.access == "aura" then
-		who = if s.email ~= "" then "Aura · " .. s.email else "Aura"
-	elseif s.access == "own_keys" then
-		who = "BYOK"
+	if s.access == "own_keys" then
+		who = "Local agent"
 	end
 	return { who, if d.editor:connected() then "Ready" else "Not running yet" }
 end
