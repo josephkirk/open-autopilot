@@ -12,7 +12,6 @@ import sys
 import threading
 import time
 import traceback
-import weakref
 from collections import Counter, defaultdict, deque
 
 from typesafe_sdk import Choice, RetryPolicy
@@ -29,15 +28,7 @@ DEFAULT_INSTRUCTIONS = (
 )
 MAX_IN_FLIGHT = 2
 MIN_ASK_GAP = 0.08  # seconds between two questions
-# Jev's version, by its exact id rather than an alias (jev-latest moves when TypeSafe ships one): play only changes
-# when this does, and Aura prices each id (an id it has no price for has its runs' bills refused). AUTOPILOT_JEV_MODEL
-# overrides it, e.g. to evaluate a newer version
-JEV_MODEL = "jev-1.13.0"
-JEV_TIMEOUT = 1.5
-KEEPALIVE = 120.0  # seconds an idle connection to Jev is kept
-WARM_EVERY = 15.0  # seconds Jev may be idle before a keep-warm call
-WARM_POLL = 1.0
-WARM_TIMEOUT = 5.0  # (a server waking takes over a second: longer than a decision may wait)
+JEV_TIMEOUT = 1.5  # fallback for injected decision clients
 MAX_CONSECUTIVE_ERRORS = 25
 TRACE_EVERY = 1.0  # seconds of game time between observations written to the trace (a harness's trace_every)
 STEP_SAMPLES = 4000  # executor step times kept per option (for the summary's median and p90)
@@ -66,48 +57,10 @@ def load_harness(path):
 
 
 def jev_client(warm=True):
-    """Jev's client. Its connection is kept open across idle stretches (the agent thinking between episodes, a long
-    option), and while warm, a light call (the model list) is made at once and whenever Jev has been idle for
-    WARM_EVERY: a decision made after an idle stretch, a dodge, never waits on a new connection or a server waking.
-    Bodies go uncompressed: the SDK zstd-compresses them wherever zstd is importable (Python 3.14+), and Aura's relay
-    doesn't pass Content-Encoding on to TypeSafe."""
-    import httpx2
-    from dotenv import load_dotenv
-    from typesafe_sdk import TypeSafeClient
+    """Return a client for the local Imajev decision server."""
+    from .imajev import ImajevClient
 
-    load_dotenv()
-    used = [time.monotonic()]
-    http = httpx2.Client(timeout=1.0, limits=httpx2.Limits(keepalive_expiry=KEEPALIVE),
-                         event_hooks={"request": [lambda request: used.__setitem__(0, time.monotonic())]})
-    client = TypeSafeClient(timeout=1.0, retry=RetryPolicy(max_retries=1, backoff_initial=0.05, timeout=JEV_TIMEOUT),
-                            http_client=http, compression=False, model=jev_model())
-    if warm:
-        threading.Thread(target=_keep_warm, args=(weakref.ref(client), http, used), name="jev-warm",
-                         daemon=True).start()
-    return client
-
-
-def jev_model():
-    return (os.environ.get("AUTOPILOT_JEV_MODEL") or "").strip() or JEV_MODEL
-
-
-def _keep_warm(ref, http, used):
-    """Keeps Jev's connection open and its server awake until the client is closed or dropped."""
-    first = True
-    while not http.is_closed:
-        if first or time.monotonic() - used[0] >= WARM_EVERY:
-            client = ref()
-            if client is None:
-                return
-            try:
-                client.models.list(timeout=WARM_TIMEOUT, retry=RetryPolicy(max_retries=0, timeout=WARM_TIMEOUT))
-            except Exception:
-                pass  # (best effort: a decision opens its own connection)
-            del client
-            first = False
-        time.sleep(WARM_POLL)
-        if ref() is None:
-            return
+    return ImajevClient()
 
 
 def jsonable(x, depth=0):
@@ -307,7 +260,7 @@ class Runtime:
         for item in self.pending:
             fut = item[0]
             if not fut.done():
-                if time.monotonic() - item[1] > JEV_TIMEOUT * 2.5:
+                if time.monotonic() - item[1] > getattr(self.client, "decision_timeout", JEV_TIMEOUT) * 2.5:
                     self.trace("jev_error", error="no answer in time", t=self.game.t, call=item[5]["call"])
                     self.keep_call(item, error="no answer in time")
                     continue  # forget it

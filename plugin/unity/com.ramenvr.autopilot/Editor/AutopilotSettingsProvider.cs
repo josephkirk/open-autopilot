@@ -57,7 +57,7 @@ namespace Autopilot.Playtest.Editor
             EditorGUILayout.LabelField("Connection", EditorStyles.boldLabel);
             var url = EditorGUILayout.DelayedTextField(UrlLabel, s.Url);
             var token = EditorGUILayout.PasswordField(TokenLabel, s.Token);
-            var aura = EditorGUILayout.Toggle(AuraLabel, s.UseWithAura);
+            var aura = false;
             EditorGUILayout.Space(8);
 
             EditorGUILayout.LabelField("Agent Service", EditorStyles.boldLabel);

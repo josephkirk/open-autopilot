@@ -140,8 +140,8 @@ namespace Autopilot.Playtest.Editor
 
         VisualElement SharingCard()
         {
-            var card = SettingCard(ShareTitle, ShareLine, "sharing", out var control);
-            control.Add(ShareSwitch(Preferences.Current.ShareData, SetShare));
+            var card = SettingCard("Run data", "Run recordings and memories stay on this computer.", "sharing", out var control);
+            control.Add(L("Data sharing off"));
             return card;
         }
 

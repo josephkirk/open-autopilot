@@ -118,8 +118,7 @@ func refresh() -> void:
 
 func _state_key() -> Array:
 	var s = host.service if host else null
-	var si: Dictionary = host.sign_in if host else {}
-	return [step, Prefs.aura_installed(), si.duplicate(), host.sign_in_progress() if host else "",
+	return [step,
 		s.state if s else "", s.message if s else "", s.url if s else "", s.has_installer() if s else false, _keys_shown,
 		host.bridge.is_connected_to_brain() if host and host.bridge else false, _frame_says("coding_agent"),
 		_frame_says("llm_provider"), host.memory_now() if host else "unknown", host.active != null if host else false,
@@ -365,8 +364,7 @@ func _build() -> void:
 		2: _build_service()
 		3: _build_privacy()
 		_: _build_first_run()
-	if _typesafe and _llm_key:
-		_typesafe.text = typed[0]
+	if _llm_key:
 		_llm_key.text = typed[1]
 
 
@@ -382,191 +380,20 @@ func _go(n: int) -> void:
 
 # --- step 1: account ---------------------------------------------------------------------------------
 
-func _signing() -> String:
-	return str(host.sign_in.get("state", "")) if host else ""
-
-
 func _build_account() -> void:
 	_title("Welcome to Autopilot")
-	_aura_card()
 	_keys_card()
 
 
-func _aura_card() -> void:
-	var si: Dictionary = host.sign_in if host else {}
-	match _signing():
-		"preparing", "waiting":
-			var a := _card(HT.INFO_LINE)
-			if _signing() == "preparing":
-				_head(a, "Sign in with Aura", "Getting ready", "info")
-				_checklist(a)
-			else:
-				_head(a, "Sign in with Aura", "In your browser", "info")
-				_spinning(a, "Finish signing in in your browser…", "AutopilotTitle")
-				if host.sign_in_another:
-					a.add_child(_dim_text(WRONG_ACCOUNT))
-				var url := str(si.get("url", ""))
-				a.add_child(_well(url, "Copy link"))
-				var r := _row()
-				r.add_child(_button("Open again", "Button", func(): OS.shell_open(url)))
-				r.add_child(_button("Cancel", "AutopilotQuiet", func(): host.cancel_sign_in()))
-				a.add_child(r)
-				return
-			var c := _row()
-			c.add_child(_button("Cancel", "AutopilotQuiet", func(): host.cancel_sign_in()))
-			a.add_child(c)
-		"no_installer":
-			var a := _card(HT.AMBER_LINE)
-			_head(a, "Sign in with Aura", "Agent service needed", "warn")
-			_no_installer(a)
-			var c := _row()
-			c.add_child(_button("Try again", "AutopilotPrimary", func(): host.begin_sign_in()))
-			c.add_child(_button("Cancel", "AutopilotQuiet", func(): host.cancel_sign_in()))
-			a.add_child(c)
-		"signed_in":
-			var a := _card(HT.SUCCESS_LINE)
-			_head(a, "Sign in with Aura", "Signed in")
-			email = str(si.get("email", ""))
-			var who := HFlowContainer.new()
-			who.add_theme_constant_override("h_separation", HT.px(8))
-			var as_l := _label("Signed in as", "AutopilotSmall", false)
-			as_l.add_theme_color_override("font_color", HT.MUTED)
-			as_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			who.add_child(as_l)
-			var e := _label(email if email != "" else "your Aura account", "AutopilotTitle")
-			e.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY  # (a long address wraps in a narrow dock)
-			e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			who.add_child(e)
-			a.add_child(who)
-			var r := _row()
-			r.add_child(_button("Continue", "AutopilotPrimary", func():
-				access = "aura"
-				use_aura = false
-				_go(2)))
-			r.add_child(_button("Use another account", "AutopilotQuiet", func(): host.another_account()))
-			a.add_child(r)
-		"error":
-			var a := _card(HT.RED_LINE)
-			_head(a, "Sign in with Aura", "Not signed in", "bad")
-			a.add_child(_dim_text(str(si.get("message", "")), HT.RED))
-			var r := _row()
-			r.add_child(_button("Try again", "AutopilotPrimary", func(): host.begin_sign_in()))
-			if str(si.get("log", "")) != "":
-				var log := str(si.log)
-				r.add_child(_button("View logs", "Button", func(): host.open_log(log)))
-			a.add_child(r)
-		_ when creating_account:
-			# (Create Account opened Aura's account creation page: once the account is made, Sign in as below)
-			var a := _card(HT.INFO_LINE)
-			_head(a, "Sign in with Aura", "In your browser", "info")
-			a.add_child(_label("Finish creating your Aura account", "AutopilotTitle"))
-			a.add_child(_dim_text("Once you have created your account, sign in and start using Autopilot"))
-			var r := _row()
-			r.add_child(_button("Sign in", "AutopilotPrimary", _sign_in))
-			a.add_child(r)
-		_:
-			# (both in the browser, the Aura app installed or not: Aura's account creation page first, its sign-in
-			# second; the Aura app's own choice, _use_aura_app, isn't offered)
-			var a := _card()
-			_head(a, "Sign in with Aura")
-			a.add_child(_dim_text(AURA_BILLED))
-			var r := _row()
-			r.add_child(_button("Create Account", "AutopilotPrimary", _create_account))
-			r.add_child(_button("Sign in", "AutopilotQuiet", _sign_in))
-			a.add_child(r)
-
-
-## Aura's account creation page in the browser, and the Aura card's next page: Sign in once the account is made.
-func _create_account() -> void:
-	open_url.call(Prefs.sign_up_url(host.service.installer_folder() if host and host.service else ""))
-	creating_account = true
-	refresh()
-
-
-func _sign_in() -> void:
-	creating_account = false
-	if host:
-		host.begin_sign_in()
-
-
-## Use the Aura app: it runs the agent service, so no step 2.
-func _use_aura_app() -> void:
-	access = "aura"
-	use_aura = true
-	_go(3)
-
-
-## The sign-in getting ready: setting up the agent service (when it is installed now), starting it, then the browser.
-func _checklist(parent: Control) -> void:
-	var s = host.service if host else null
-	var st: String = s.state if s else ""
-	var items := []  # [text, state: "done" | "now" | "next"]
-	var installing: bool = st == "installing" or (host != null and host._sign_in_installed)
-	var connected: bool = host != null and host.bridge != null and host.bridge.is_connected_to_brain()
-	if installing:
-		items.append(["Setting up the agent service…", "now" if st == "installing" else "done"])
-	var started := connected or st == "ready"
-	items.append(["Starting the agent service…", "done" if started else ("next" if st == "installing" else "now")])
-	items.append(["Finish signing in in your browser…", "now" if started else "next"])
-	for it in items:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", HT.px(10))
-		var mark: Control
-		if it[1] == "now":
-			mark = W.Spinner.new()
-		else:
-			mark = _label({"done": "✓", "next": "○"}[it[1]], "AutopilotMono", false)
-			mark.add_theme_color_override("font_color", HT.SUCCESS if it[1] == "done" else HT.MUTED)
-			mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(mark)
-		var t := _label(it[0], "AutopilotStrong" if it[1] == "now" else "AutopilotBody")
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if it[1] != "now":
-			t.add_theme_color_override("font_color", HT.TEXT3 if it[1] == "done" else HT.MUTED)
-		row.add_child(t)
-		if it[1] == "done":
-			var d := _label("done", "AutopilotMonoDim", false)
-			d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(d)
-		parent.add_child(row)
-
-
 func _keys_card() -> void:
-	if _signing() in ["preparing", "waiting", "no_installer"]:
-		return  # (while the sign-in gets ready, waits or needs the agent service: no keys card; Cancel brings it back)
-	if not _keys_shown:
-		# (the keys plate folded, dimmed once signed in; Show opens it)
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", HT.plate_box())
-		if _signing() == "signed_in":
-			card.modulate = Color(1, 1, 1, 0.55)
-		_v.add_child(card)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", HT.px(8))
-		card.add_child(h)
-		var name_l := _caps("Bring your own keys (BYOK)")
-		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # (a narrow dock: the title wraps beside Show)
-		h.add_child(name_l)
-		var open_keys := func() -> void:
-			_keys_shown = true
-			_key = []
-			refresh()
-		h.add_child(_button("Show", "AutopilotQuiet", open_keys, true))
-		return
 	var k := _card()
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", HT.px(8))
-	var title := _caps("Bring your own keys (BYOK)")
+	var title := _caps("Local agent setup")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.add_child(title)
-	head.add_child(_button("Hide", "AutopilotQuiet", func():
-		_keys_shown = false
-		_key = []
-		refresh(), true))
 	k.add_child(head)
-	_typesafe = _key_field(k, "Decision provider API key", "Optional")
 	_agent = OptionButton.new()
 	for a in Prefs.AGENTS:
 		_agent.add_item(Prefs.AGENT_NAMES[a])
@@ -599,7 +426,7 @@ func _keys_card() -> void:
 		llm_provider = Prefs.LLM_PROVIDERS[i]
 		_follow_provider())
 	var r := _row()
-	r.add_child(_button("Use my keys", "Button", _use_own_keys))
+	r.add_child(_button("Continue", "Button", _use_own_keys))
 	k.add_child(r)
 	_keys_note = _label("", "AutopilotMonoDim")
 	_keys_note.add_theme_color_override("font_color", HT.RED)
@@ -687,12 +514,11 @@ func _show_provider() -> void:
 
 
 func _use_own_keys() -> void:
-	var err := Prefs.save_byok(_typesafe.text.strip_edges(), agent_now(), provider_now(), _llm_key.text.strip_edges())
+	var err := Prefs.save_byok("", agent_now(), provider_now(), _llm_key.text.strip_edges())
 	if err != OK:
 		_keys_note.text = "Couldn’t save the keys to %s (error %d)" % [Prefs.file(Prefs.ENV_FILE), err]
 		_keys_note.visible = true
 		return
-	_typesafe.text = ""
 	_llm_key.text = ""
 	access = "own_keys"
 	use_aura = false
@@ -839,14 +665,8 @@ func recap() -> Array:
 func _build_privacy() -> void:
 	_title("Privacy settings")
 	var c := _card()
-	var box := CheckBox.new()
-	box.theme_type_variation = "AutopilotSwitch"
-	box.text = "Share my runs to improve Autopilot"
-	box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.button_pressed = share
-	box.toggled.connect(func(on: bool) -> void: share = on)
-	c.add_child(box)
-	c.add_child(_dim_text(DISCLOSURE))
+	share = false
+	c.add_child(_dim_text("Run recordings and memories stay on this computer."))
 	# the recap: a row per item between rules
 	var r := recap()
 	var kv := VBoxContainer.new()

@@ -3613,17 +3613,9 @@ TSharedRef<SWidget> SPlaytestPanel::MakeUsageRunRow(const TSharedPtr<FAutopilotR
 
 TSharedRef<SWidget> SPlaytestPanel::MakeDataSharing()
 {
-	// (the switch under its name, and beside it whether sharing is on: "Data sharing on" / "Data sharing off")
-	const FText Name = LOCTEXT("ShareRuns", "Share runs to improve Autopilot");
-	TSharedRef<SCheckBox> Toggle = AutopilotUI::Switch([this]() { return Prefs.bShareData; }, [this](bool bOn) { SetShareData(bOn); },
-		AutopilotUI::Body(TAttribute<FText>::CreateLambda([this]()
-		{
-			return Prefs.bShareData ? LOCTEXT("SharingOn", "Data sharing on") : LOCTEXT("SharingOff", "Data sharing off");
-		}), 13.f, AutopilotColor::Text(), false, EAutopilotFont::BodyMedium), 8.f);
-	Toggle->SetToolTipText(Name);
-	return SettingCard(Name,
-		LOCTEXT("ShareWhat", "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the run."),
-		SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth()[Toggle]);
+	return SettingCard(LOCTEXT("LocalDataTitle", "Run data"),
+		LOCTEXT("LocalDataDetails", "Run recordings and memories stay on this computer."),
+		AutopilotUI::Body(LOCTEXT("LocalDataOff", "Data sharing off"), 13.f, AutopilotColor::Text()));
 }
 
 TSharedRef<SWidget> SPlaytestPanel::MakeResearchAgent()
@@ -4431,21 +4423,12 @@ TSharedRef<SWidget> SPlaytestPanel::MakeKeysCard()
 		[
 			Key(MonoStyle, LlmKeyBox, LOCTEXT("LlmKeyHint", "Optional"))  // (the dropdown names the provider)
 		]);
-	const FText Name = LOCTEXT("SetupKeys", "Bring your own keys (BYOK)");
+	const FText Name = LOCTEXT("SetupKeys", "Local agent setup");
 	TSharedRef<SWidget> Full = Card(SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[AutopilotUI::Label(Name)]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				AutopilotUI::Button(LOCTEXT("S_Hide", "Hide"), "Autopilot.Button.Quiet", FOnClicked::CreateLambda([this]() { bKeysShown = false; return FReply::Handled(); }),
-					true, nullptr, true)
-			]
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-		[
-			Labelled(LOCTEXT("DecisionKey", "Decision provider API key"), Key(MonoStyle, TypeSafeKeyBox, LOCTEXT("DecisionKeyHint", "Optional")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
 		[
@@ -4457,7 +4440,7 @@ TSharedRef<SWidget> SPlaytestPanel::MakeKeysCard()
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f).HAlign(HAlign_Left)
 		[
-			AutopilotUI::Button(LOCTEXT("UseKeys", "Use my keys"), "Autopilot.Button", FOnClicked::CreateSP(this, &SPlaytestPanel::OnSetupKeys))
+			AutopilotUI::Button(LOCTEXT("UseKeys", "Continue"), "Autopilot.Button", FOnClicked::CreateSP(this, &SPlaytestPanel::OnSetupKeys))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 		[
@@ -4468,36 +4451,9 @@ TSharedRef<SWidget> SPlaytestPanel::MakeKeysCard()
 			.Visibility_Lambda([this]() { return SetupError.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
 			.Text_Lambda([this]() { return Str(SetupError); })
 		]);
-	// Folded until Show (Hide folds it again); dimmed (55%) once signed in. While the sign-in goes on (getting ready, in
-	// the browser, the agent service needed): not shown at all, Cancel brings it back
-	auto Folded = [this, Name](float Opacity) -> TSharedRef<SWidget>
-	{
-		return SNew(SBox)
-			.RenderOpacity(Opacity)
-			[
-				Card(SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[AutopilotUI::Label(Name)]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-					[
-						AutopilotUI::Button(LOCTEXT("S_Show", "Show"), "Autopilot.Button.Quiet", FOnClicked::CreateLambda([this]() { bKeysShown = true; return FReply::Handled(); }),
-							true, nullptr, true)
-					])
-			];
-	};
-	return SNew(SWidgetSwitcher)
-		.Visibility_Lambda([this]()
-		{
-			const ESignInView View = SignInView();
-			return View == ESignInView::Preparing || View == ESignInView::Waiting ? EVisibility::Collapsed : EVisibility::Visible;
-		})
-		.WidgetIndex_Lambda([this]()
-		{
-			return bKeysShown ? 0 : SignInView() == ESignInView::SignedIn ? 2 : 1;
-		})
-		+ SWidgetSwitcher::Slot()[Full]
-		+ SWidgetSwitcher::Slot()[Folded(1.f)]
-		+ SWidgetSwitcher::Slot()[Folded(0.55f)];
+	return Full;
 }
+
 FString SPlaytestPanel::SetupCodingAgent() const
 {
 	return PickedCodingAgent.IsEmpty() ? PlaytestAccount::PickAgent(ShownAccount(), SavedCodingAgent) : PickedCodingAgent;
@@ -4973,10 +4929,6 @@ TSharedRef<SWidget> SPlaytestPanel::MakeSetup()
 		+ SVerticalBox::Slot().AutoHeight()[PageTitle(LOCTEXT("Welcome", "Welcome to Autopilot"))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
 		[
-			SAssignNew(AuraCardBox, AutopilotUI::SSettle)
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
-		[
 			MakeKeysCard()
 		];
 
@@ -5008,17 +4960,8 @@ TSharedRef<SWidget> SPlaytestPanel::MakeSetup()
 		+ SVerticalBox::Slot().AutoHeight()[PageTitle(LOCTEXT("PrivacyTitle", "Privacy settings"))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
 		[
-			Card(SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
-				[
-					AutopilotUI::Switch([this]() { return bSetupShare; }, [this](bool bOn) { bSetupShare = bOn; },
-						AutopilotUI::Body(LOCTEXT("ShareMyRuns", "Share my runs to improve Autopilot"), 13.f, AutopilotColor::Text(), true, EAutopilotFont::BodyMedium))
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-				[
-					AutopilotUI::Body(LOCTEXT("ShareMyRunsText", "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the run."),
-						13.f, AutopilotColor::Text3())
-				])
+			Card(AutopilotUI::Body(LOCTEXT("LocalData", "Run recordings and memories stay on this computer."),
+				13.f, AutopilotColor::Text3()))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)[AutopilotUI::Rule()]
 		+ SVerticalBox::Slot().AutoHeight()
@@ -5074,6 +5017,7 @@ TSharedRef<SWidget> SPlaytestPanel::MakeSetup()
 void SPlaytestPanel::OpenSetup()
 {
 	bSetupOpen = true;
+	bSetupShare = false;
 	SetupStep = StepAccount;
 	SetupAccess.Empty();
 	SetupAccountWord.Empty();

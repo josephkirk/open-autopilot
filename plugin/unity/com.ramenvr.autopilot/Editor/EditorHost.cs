@@ -154,7 +154,7 @@ namespace Autopilot.Playtest.Editor
             // The agent service on this computer: the one running, else started now (AgentService.cs); the client
             // finds it in brain.json once it is up (ServiceReady connects again at once)
             if (AgentService.StartsWithConnect(s)) AgentService.Start();
-            Ensure().Connect(s.Url, s.Token, s.UseWithAura);
+            Ensure().Connect(s.Url, s.Token, false);
         }
 
         static double nextServiceCheck;
@@ -166,7 +166,7 @@ namespace Autopilot.Playtest.Editor
             if (client == null || !client.WantConnected || client.Connected || client.Linked || Uninstall.Holds) return;
             var s = PlaytestSettings.Get();
             if (!AgentService.StartsWithConnect(s)) return;
-            client.Connect(s.Url, s.Token, s.UseWithAura);
+            client.Connect(s.Url, s.Token, false);
         }
 
         /// <summary>A client trying to connect with no agent service running (the editor that started it closed, and

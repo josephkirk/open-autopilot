@@ -547,18 +547,6 @@ def is_loopback(address):
         return False
 
 
-def connection_auth(ws):
-    """The (Authorization bearer token, X-Autopilot-Mode) a WebSocket connection was opened with, each None if
-    absent."""
-    headers = getattr(getattr(ws, "request", None), "headers", None)
-    if headers is None:
-        return None, None
-    auth = str(headers.get("Authorization") or "").strip()
-    token = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
-    mode = str(headers.get("X-Autopilot-Mode") or "").strip().lower()
-    return token or None, mode or None
-
-
 BRAIN_FILE = "brain.json"
 
 
@@ -906,7 +894,6 @@ def serve_local(host="127.0.0.1", port=8765, wait=None, role="cli", announce_as=
         resumed = link is not None and not link.closed
         if resumed:
             link.loopback = is_loopback(ws.remote_address)
-            link.auth_token, link.mode = connection_auth(ws)
             link.adopt_hello(first)
             try:
                 ws.send(json.dumps({"type": "welcome", "role": role, "session": link.session,
@@ -926,7 +913,6 @@ def serve_local(host="127.0.0.1", port=8765, wait=None, role="cli", announce_as=
             link = Link(send)
             link.lanes = state.setdefault("lanes", {})  # (the games side by side carry on through a reconnect)
             link.loopback = is_loopback(ws.remote_address)
-            link.auth_token, link.mode = connection_auth(ws)
             link.session = f"local-{uuid.uuid4().hex[:12]}"
             link.bound = token
             link.feed(first)

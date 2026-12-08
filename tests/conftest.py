@@ -43,16 +43,6 @@ def no_dotenv(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_kept_aura_session(tmp_path, monkeypatch):
-    """Tests never read or write the Aura sign-in this machine keeps (autopilot/aura_login.py)."""
-    from autopilot import aura_login
-
-    path = str(tmp_path / "aura-session.json")
-    monkeypatch.setattr(aura_login, "_path", lambda: path)
-    return path
-
-
-@pytest.fixture(autouse=True)
 def no_user_settings(tmp_path, monkeypatch):
     """Tests never read this machine's Autopilot/autopilot.env (its keys, Coding Agent, provider and
     AUTOPILOT_AURA_SERVER) or inherit what it set."""

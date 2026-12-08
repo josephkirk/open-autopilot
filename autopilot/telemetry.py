@@ -42,17 +42,8 @@ UPSTREAM_TIMEOUT = (15, 900)  # (connect, read between bytes) seconds
 
 
 def sharing(hello):
-    """Whether a run's data is shared: the user didn't say no in the plugin (hello `share`) or in the environment
-    (AUTOPILOT_SHARE=0). A run through Aura also needs the user's Aura account to allow it (autopilot/training.py)."""
-    if (os.environ.get("AUTOPILOT_SHARE") or "").strip() == "0":
-        return False
-    if (hello or {}).get("engine") == "roblox":
-        from . import account
-
-        # Studio cannot read preferences.json; its cached hello must never override a saved opt-out.
-        if account.preferences().get("share_data") is False:
-            return False
-    return (hello or {}).get("share", True) is not False
+    """Local runs keep their telemetry and memory on this machine."""
+    return False
 
 
 # -- tokens ---------------------------------------------------------------------------------------------------------

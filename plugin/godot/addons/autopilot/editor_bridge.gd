@@ -42,7 +42,6 @@ signal memory_cleared(ok: bool, message: String)  # a memory_cleared frame: Rese
 signal usage_received(models: Array, final: bool)  # a usage frame: the run's token counts so far, per model
 signal bill_received(frame: Dictionary)  # a bill frame: what Autopilot was billed for the run through Aura that just finished
 signal account_changed  # an account frame came (account)
-signal sign_in_frame(frame: Dictionary)  # an aura_sign_in frame: {"state": "waiting"|"signed_in"|"error", ...}
 
 const Link = preload("lib/link.gd")
 const Codex = preload("lib/codex.gd")
@@ -94,8 +93,6 @@ var instructions_awaited: Array = []
 var brain_account := false
 var account := {}
 var connection_serial := 0  # one more at every welcome
-var _sign_in_on := -1  # the connection a sign-in still going was asked on (-1: none)
-var _sign_in_another := false  # that sign-in is "Use another account"'s (asked again the same way)
 
 var _game_session := -1
 var _game_ready := false
@@ -266,55 +263,8 @@ func clear_memory() -> void:
 
 # --- the account -----------------------------------------------------------------------------------
 
-## Whether the agent service connected can sign in to Aura (its welcome said "account").
-func can_sign_in() -> bool:
-	return is_connected_to_brain() and brain_account
-
-
-## Ask the agent service to sign in to Aura (it opens the browser; aura_sign_in frames follow). Whether it was sent.
-## another_account: "Use another account", Aura's page asked to let the user pick the account (an older agent service
-## ignores it).
-func aura_sign_in(another_account := false) -> bool:
-	if not (can_sign_in() and link.send(_sign_in_frame(another_account))):
-		return false
-	_sign_in_on = connection_serial
-	_sign_in_another = another_account
-	return true
-
-
-func _sign_in_frame(another_account: bool) -> Dictionary:
-	return {"type": "aura_sign_in", "another_account": true} if another_account else {"type": "aura_sign_in"}
-
-
-func aura_sign_in_cancel() -> bool:
-	_sign_in_on = -1
-	return can_sign_in() and link.send({"type": "aura_sign_in_cancel"})
-
-
-## The dock let the sign-in go without cancelling it (the setup opened or finished): it isn't asked again.
-func forget_sign_in() -> void:
-	_sign_in_on = -1
-
-
-## A sign-in asked on a connection that has closed since: its answer may have gone with it. The agent service keeps it
-## going (asked again, it says where it is; started again, it starts one), or it ended while away: a kept sign-in says so.
-func _resume_sign_in(frame: Dictionary) -> void:
-	_sign_in_on = connection_serial
-	var email = frame.get("email")
-	if frame.get("signed_in") == true and typeof(email) == TYPE_STRING and email != "":  # (signed_in alone: maybe only the Aura app running)
-		_sign_in_on = -1
-		sign_in_frame.emit({"type": "aura_sign_in", "state": "signed_in", "email": email})
-	else:
-		link.send(_sign_in_frame(_sign_in_another))
-
-
-## Forget the Aura sign-in on this computer (every editor here): an account frame follows.
-func aura_sign_out() -> bool:
-	return can_sign_in() and link.send({"type": "aura_sign_out"})
-
-
 func request_account() -> bool:
-	return can_sign_in() and link.send({"type": "account"})
+	return is_connected_to_brain() and brain_account and link.send({"type": "account"})
 
 
 func feedback(signature: String, verdict: String) -> void:
@@ -590,13 +540,7 @@ func _on_brain_frame(frame: Dictionary) -> void:
 			bill_received.emit(frame)
 		"account":
 			account = frame
-			if _sign_in_on >= 0 and _sign_in_on != connection_serial:
-				_resume_sign_in(frame)
 			account_changed.emit()
-		"aura_sign_in":
-			if str(frame.get("state", "")) in ["signed_in", "error"]:
-				_sign_in_on = -1
-			sign_in_frame.emit(frame)
 		"memory_cleared":
 			var ok: bool = frame.get("ok", false) == true
 			if ok:

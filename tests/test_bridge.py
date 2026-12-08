@@ -1,4 +1,5 @@
 import json
+import socket
 import time
 
 import pytest
@@ -6,6 +7,12 @@ import requests
 from conftest import FakeGame, connect
 
 from autopilot import bridge
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 @pytest.fixture
@@ -69,7 +76,7 @@ def test_local_server_accepts_the_plugin_and_answers():
 
     from websockets.sync.client import connect as ws_connect
 
-    port = 18765
+    port = free_port()
     result = {}
 
     def plugin():
@@ -420,7 +427,7 @@ def test_a_plugin_without_websockets_talks_over_http():
     threading.Thread(target=plugin, daemon=True).start()
     link = bridge.serve_local(port=port, wait=10, http_port=port + 1)
     try:
-        assert link.hello["project"] == "polled" and link.loopback and link.auth_token == "t0k"
+        assert link.hello["project"] == "polled" and link.loopback and link.auth_token is None
         assert link.request("ping", timeout=10) == {"pong": 1} and link.game_time == 4.0
         assert got["welcome"]["session"] == link.session
         # A part on the pipe over HTTP: its "to": "brain" frames are the plugin's

@@ -354,7 +354,7 @@ void UPlaytestSubsystem::Connect(const FString& InUrl, const FString& InToken)
 	// runs. Else the address set, and left at the default address the agent service running on this machine, wherever
 	// it says it listens (AutoUrl). Either is looked up again at every attempt: one that restarts may have another port
 	const FString Given = !InUrl.IsEmpty() ? InUrl : CommandLineUrl;
-	bWithAura = Given.IsEmpty() && Settings->bUseWithAura;
+	bWithAura = false;
 	const FString Chosen = !Given.IsEmpty() ? Given : Settings->ServiceUrl;
 	bAutoUrl = !bWithAura && (Chosen.IsEmpty() || Chosen == DefaultUrl);
 	Url = bWithAura ? PlaytestAura::ServiceUrl() : bAutoUrl ? AutoUrl() : Chosen;
@@ -1236,8 +1236,7 @@ bool UPlaytestSubsystem::ManagesAgentService() const
 		return false;
 	}
 	const UPlaytestSettings* Settings = GetDefault<UPlaytestSettings>();
-	return !Settings->bUseWithAura
-		&& (Settings->ServiceUrl.TrimStartAndEnd().IsEmpty() || Settings->ServiceUrl.TrimStartAndEnd() == DefaultUrl);
+	return Settings->ServiceUrl.TrimStartAndEnd().IsEmpty() || Settings->ServiceUrl.TrimStartAndEnd() == DefaultUrl;
 }
 
 void UPlaytestSubsystem::SendType(const TCHAR* Type)

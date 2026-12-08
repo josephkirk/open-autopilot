@@ -394,7 +394,6 @@ def test_a_goal_worded_as_a_claim_gets_a_goals_result(monkeypatch, tmp_path):
     link.next_message = lambda timeout=None: (_ for _ in ()).throw(KeyboardInterrupt)
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     with pytest.raises(KeyboardInterrupt):
         cli.cmd_serve(link, types.SimpleNamespace(path=None, model=None))
     for _ in range(100):  # (the run goes in its own thread)
@@ -680,7 +679,6 @@ def test_the_serve_loop_takes_the_trace_from_the_start_frames_run(monkeypatch):
     link.next_message = lambda timeout=None: (_ for _ in ()).throw(KeyboardInterrupt)
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     with pytest.raises(KeyboardInterrupt):
         cli.cmd_serve(link, types.SimpleNamespace(path=None, model=None))
     for _ in range(100):  # (the run goes in its own thread)
@@ -712,7 +710,6 @@ def test_the_serve_loop_passes_a_steers_mode_on_and_a_frame_without_one_is_a_hin
     link.next_message = next_message
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     with pytest.raises(KeyboardInterrupt):
         cli.cmd_serve(link, types.SimpleNamespace(path=None, model=None))
     assert steerings[0].take() == [("the gate's lever is behind the barn", "hint"),
@@ -1021,7 +1018,6 @@ def test_the_serve_loop_takes_the_model_from_the_start_frames_run(monkeypatch):
     link.next_message = lambda timeout=None: (_ for _ in ()).throw(KeyboardInterrupt)
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     with pytest.raises(KeyboardInterrupt):
         cli.cmd_serve(link, types.SimpleNamespace(path=None, model=None))
     for _ in range(100):  # (the run goes in its own thread)
@@ -1060,7 +1056,6 @@ def test_the_serve_loop_takes_the_thinking_level_from_the_start_frames_run(monke
     link.next_message = lambda timeout=None: (_ for _ in ()).throw(KeyboardInterrupt)
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     with pytest.raises(KeyboardInterrupt):
         cli.cmd_serve(link, types.SimpleNamespace(path=None, model=None))
     for _ in range(100):  # (the run goes in its own thread)
@@ -1077,7 +1072,6 @@ def test_the_start_frames_research_choice_reaches_the_runs_reading(through_aura,
     monkeypatch.setattr(cli, "run_prompt", lambda *a, **k: asked.append(k))
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     for chosen, passed in ((False, False), (True, True), ("yes", None), (None, None)):
         link = Plugin()
         run = {"kind": "goal", "goal": "Open the gate"}

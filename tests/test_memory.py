@@ -170,7 +170,6 @@ def test_the_service_answers_a_reset_that_failed_and_goes_on(game, monkeypatch):
     # (before: memory.forget's error ended the service's loop, and the plugin waited on "Resetting memory…")
     monkeypatch.setattr(cli.memory, "forget", lambda folder: (_ for _ in ()).throw(OSError("disk gone")))
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     link = Plugin([{"type": "clear_memory"}, {"type": "clear_memory"}])
     with pytest.raises(KeyboardInterrupt):
         cli.cmd_serve(link, types.SimpleNamespace(path=None, model=None))

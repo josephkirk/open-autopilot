@@ -143,7 +143,6 @@ def test_a_plugin_without_the_op_doesnt_stop_the_run(mem, capsys):
 
 def test_not_a_bug_mutes_the_finding_for_the_project_and_tells_the_game(mem, monkeypatch):
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     link = Plugin([{"type": "feedback", "signature": "out_of_world:BP_Tree", "verdict": "not_a_bug"},
                    {"type": "feedback", "signature": "out_of_world:BP_Tree", "verdict": "not_a_bug"},
@@ -160,7 +159,6 @@ def test_the_bug_detectors_switch_turns_them_off_for_the_project_and_says_how_th
     # The Autopilot tab's Settings switch: a `detectors` message; detectors.json keeps it (what was muted stays), the
     # game is told at once, and memory_state's "detectors" says how it is now
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     assert detectors.enabled(str(mem))  # (on, with no file)
     detectors.mute(str(mem), "hitch")
     link = Plugin([{"type": "detectors", "enabled": False},

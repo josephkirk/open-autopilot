@@ -160,8 +160,9 @@ def test_setup_and_account_reporting_do_not_change_active_run_environment(monkey
     assert dict(account.os.environ) == before
     account.load_user_settings()
     account.follow_preferences()
-    assert account.os.environ['TYPESAFE_API_KEY'] == 'dummy-next-run-key'
-    assert 'AUTOPILOT_AURA_URL' not in account.os.environ
+    assert account.os.environ['TYPESAFE_API_KEY'] == 'dummy-active-run-token'
+    assert account.os.environ['AUTOPILOT_AURA_URL'] == 'https://relay.invalid'
+    assert not aura.enabled()
 
 
 def test_roblox_opt_out_is_authoritative_and_explicit_changes_persist(monkeypatch, own_preferences):
@@ -175,7 +176,7 @@ def test_roblox_opt_out_is_authoritative_and_explicit_changes_persist(monkeypatc
     link = types.SimpleNamespace(loopback=True, hello=hello, send=sent.append)
     account.handle(link, {'type': 'save_preferences', 'share': True}, None)
     assert sent[0] == {'type': 'preferences_saved', 'ok': True}
-    assert telemetry.sharing(hello)
+    assert not telemetry.sharing(hello)
     assert account.preferences() == {'access': 'own_keys', 'share_data': True, 'unrelated': 1}
     account.handle(link, {'type': 'save_preferences', 'share': False}, None)
     assert hello['share'] is False and not telemetry.sharing(hello)

@@ -11,10 +11,9 @@ import time
 
 import pytest
 
-from autopilot import aura_login, dataset, training, uninstall
+from autopilot import dataset, training, uninstall
 
 LISTING = uninstall.listing  # (the real one, before the fixture below replaces it)
-ERASE = uninstall.erase
 
 
 @pytest.fixture(autouse=True)
@@ -24,8 +23,6 @@ def nothing_running(monkeypatch):
     monkeypatch.setattr(uninstall, "listing", lambda: {})
     monkeypatch.setattr(uninstall, "end", lambda pid: pytest.fail(f"stopped {pid}"))
     monkeypatch.setattr(uninstall, "temporary_leftovers", lambda temp=None: [])
-    monkeypatch.setattr(uninstall.aura, "client_session", lambda *a, **k: (None, None))
-    monkeypatch.setattr(uninstall, "erase", lambda *a, **k: pytest.fail("erased the memory kept with Aura"))
     monkeypatch.delenv("AUTOPILOT_SHARE", raising=False)
     monkeypatch.delenv("AUTOPILOT_MEMORY_URL", raising=False)
 
@@ -70,7 +67,7 @@ def test_uninstall_removes_the_settings_folder_but_the_aura_apps_file(tmp_path):
     assert said[-1].startswith("Autopilot is removed from this computer.")
 
 
-def test_shared_runs_not_sent_yet_are_sent_before_the_memory_goes(tmp_path):
+def test_uninstall_does_not_upload_old_runs(tmp_path):
     folder = settings(tmp_path)
     shared_run(folder, "Orchard", "20261019-120000")
     (folder / "memory" / "Orchard" / "project.json").write_text('{"project_id": "abc-123"}')
@@ -81,7 +78,15 @@ def test_shared_runs_not_sent_yet_are_sent_before_the_memory_goes(tmp_path):
         return sent_all(project_folder, key)
 
     assert uninstall.uninstall(str(folder), exe=None, say=lambda _: None, upload=upload) == 0
-    assert uploads == [("Orchard", "abc-123")]  # (stored under the project's key, as a run sends it)
+    assert uploads == []
+
+
+def test_uninstall_does_not_access_aura_memory(tmp_path, monkeypatch):
+    folder = settings(tmp_path)
+    shared_run(folder, "Orchard", "20261019-120000")
+    (folder / "memory" / "Orchard" / ".install-sync.json").write_text('{}')
+    monkeypatch.setattr(uninstall.requests, "post", lambda *args, **kwargs: pytest.fail("contacted Aura"))
+    assert uninstall.uninstall(str(folder), exe=None, say=lambda _: None) == 0
     assert not (folder / "memory").exists()
 
 
@@ -139,114 +144,18 @@ class FakeAura:
         return r
 
 
-def kept_with_aura(tmp_path, monkeypatch, folder):
-    """Two games with memory here (one with a project id), a session kept for Aura, and this install's token."""
-    for name, info in (("Orchard", {"project_id": "abc-123"}), ("Farm", None)):
-        (folder / "memory" / name / "runs" / "r1").mkdir(parents=True)
-        (folder / "memory" / name / "notes.md").write_text("what it learned")
-        for synced in (".aura-sync.json", ".install-sync.json"):  # (kept with the team and for this install)
-            (folder / "memory" / name / synced).write_text("{}")
-        if info:
-            (folder / "memory" / name / "project.json").write_text(json.dumps(info))
-    (folder / "install.json").write_text(json.dumps({"token": "gti1.install", "url": "https://aura.test/api/autopilot/training"}))
-    aura_login.save("https://aura.test",
-                    {"access_token": "session", "refresh_token": "r", "expires_at": time.time() + 3600})
-    monkeypatch.setattr(uninstall, "erase", ERASE)
 
 
-def test_deleting_the_memory_deletes_each_games_copy_kept_with_the_team_and_this_install(tmp_path, monkeypatch):
-    """Delete Autopilot's memories: each game's memory kept with Aura goes too (the team's with the Aura sign-in, this
-    install's with its token), before the sign-out; shared run data is never asked about."""
-    folder = settings(tmp_path)
-    kept_with_aura(tmp_path, monkeypatch, folder)
-    aura = FakeAura()
-    order = []
-    monkeypatch.setattr(aura_login, "sign_out", lambda server: order.append("sign-out") or True)
-    real = uninstall.erase
-    monkeypatch.setattr(uninstall, "erase", lambda *a, **k: order.append("erase") or real(*a, **k))
-    said = []
-    assert uninstall.uninstall(str(folder), exe=None, say=said.append, http=aura) == 0
-    team, own = "https://aura.test/api/autopilot/memory", "https://aura.test/api/autopilot/memory"
-    assert aura.asked == [
-        (team, "Bearer session", {"op": "erase", "project": "Farm"}),
-        (own, "Bearer gti1.install", {"op": "erase", "project": "Farm"}),
-        (team, "Bearer session", {"op": "erase", "project": "abc-123"}),
-        (own, "Bearer gti1.install", {"op": "erase", "project": "abc-123"}),
-    ]
-    assert order == ["erase"] * 4 + ["sign-out"]
-    assert "Deleted Orchard's memory kept with your Aura team (3 files)" in said
-    assert "Deleted Orchard's memory kept with Aura for this computer (3 files)" in said
-    assert said[-2] == "Shared run data already sent stays where it is."
-    assert not (folder / "memory").exists()
 
 
-def test_keeping_the_memory_keeps_the_copies_kept_with_aura(tmp_path, monkeypatch):
-    folder = settings(tmp_path)
-    kept_with_aura(tmp_path, monkeypatch, folder)
-    monkeypatch.setattr(aura_login, "sign_out", lambda server: True)
-    said = []
-    assert uninstall.uninstall(str(folder), keep_memory=True, exe=None, say=said.append,
-                               http=FakeAura((500, {"error": "asked"}))) == 0
-    assert not any("Deleted" in line for line in said)
-    assert "Shared run data already sent and the memory kept with Aura stay where they are." in said
 
 
-def test_an_erase_aura_is_unwell_for_is_tried_again_and_one_it_refuses_is_named(tmp_path, monkeypatch):
-    folder = settings(tmp_path)
-    kept_with_aura(tmp_path, monkeypatch, folder)
-    monkeypatch.setattr(aura_login, "sign_out", lambda server: True)
-    monkeypatch.setattr(uninstall.retry, "pause", lambda seconds: None)
-    aura = FakeAura((503, {"error": "not fully deleted"}), (200, {"deleted": 2}), (200, {"deleted": 0}),
-                    (403, {"error": "Your account is not part of an Aura team."}), (200, {"deleted": 1}))
-    said = []
-    assert uninstall.uninstall(str(folder), exe=None, say=said.append, http=aura) == uninstall.KEPT
-    assert len(aura.asked) == 5 and aura.asked[0] == aura.asked[1]  # (the 503 tried again)
-    assert "Deleted Farm's memory kept with your Aura team (2 files)" in said
-    assert any(line.startswith("Couldn't delete Orchard's memory kept with your Aura team: HTTP 403: Your account is "
-                               "not part of an Aura team.") for line in said)
-    assert "Orchard's memory kept with your Aura team" in said[-1]  # (named in the summary)
-    assert not (folder / "memory").exists()  # (this computer's copy goes all the same)
 
 
-def test_a_team_copy_nobody_here_is_signed_in_for_is_named_and_stays(tmp_path, monkeypatch):
-    folder = settings(tmp_path)
-    (folder / "memory" / "Orchard").mkdir(parents=True)
-    (folder / "memory" / "Orchard" / "notes.md").write_text("what it learned")
-    (folder / "memory" / "Orchard" / ".aura-sync.json").write_text("{}")  # (kept with Aura by a run through Aura)
-    monkeypatch.setattr(uninstall, "erase", ERASE)
-    said = []
-    assert uninstall.uninstall(str(folder), exe=None, say=said.append, http=FakeAura()) == uninstall.KEPT
-    assert "Orchard's memory kept with your Aura team stays: this computer isn't signed in to Aura" in said
 
 
-def test_the_aura_apps_sign_in_reaches_its_servers_copy(tmp_path, monkeypatch):
-    folder = settings(tmp_path)
-    (folder / "memory" / "Orchard").mkdir(parents=True)
-    (folder / "memory" / "Orchard" / ".aura-sync.json").write_text("{}")
-    monkeypatch.setattr(uninstall, "erase", ERASE)
-    monkeypatch.setattr(uninstall.aura, "client_session", lambda *a, **k: ("http://127.0.0.1:41200", "app-session"))
-    monkeypatch.setenv("AUTOPILOT_AURA_SERVER", "https://staging.aura.test")
-    monkeypatch.delenv("AUTOPILOT_AURA_URL", raising=False)  # (runs through Aura not chosen here)
-    aura = FakeAura()
-    assert uninstall.uninstall(str(folder), exe=None, say=lambda _: None, http=aura) == 0
-    assert aura.asked == [("https://staging.aura.test/api/autopilot/memory", "Bearer app-session",
-                           {"op": "erase", "project": "Orchard"})]
 
 
-def test_only_what_this_computer_kept_with_aura_is_erased(tmp_path, monkeypatch):
-    """A game never synced with Aura from here asks Aura nothing, and its team copy (if teammates keep one) stays;
-    one synced only for this install reaches only this install's copy, without asking for a sign-in."""
-    folder = settings(tmp_path)
-    kept_with_aura(tmp_path, monkeypatch, folder)
-    os.remove(folder / "memory" / "Farm" / ".aura-sync.json")
-    os.remove(folder / "memory" / "Farm" / ".install-sync.json")
-    os.remove(folder / "memory" / "Orchard" / ".aura-sync.json")
-    monkeypatch.setattr(uninstall, "aura_sessions", lambda *a, **k: pytest.fail("asked for a sign-in"))
-    monkeypatch.setattr(aura_login, "sign_out", lambda server: True)
-    aura = FakeAura()
-    assert uninstall.uninstall(str(folder), exe=None, say=lambda _: None, http=aura) == 0
-    assert aura.asked == [("https://aura.test/api/autopilot/memory", "Bearer gti1.install",
-                           {"op": "erase", "project": "abc-123"})]
 
 
 def plugin_project(tmp_path, folder, name, engine, made, data):
@@ -324,13 +233,6 @@ def test_keep_memory_keeps_what_the_plugins_keep_in_the_projects_too(tmp_path):
     assert (project / "Saved" / "Autopilot" / "Runs" / "1.json").exists()
 
 
-def test_uninstall_signs_out_of_aura(tmp_path, monkeypatch):
-    folder = settings(tmp_path)
-    aura_login.save("https://aura.test", {"access_token": "a", "refresh_token": "r"})
-    ended = []
-    monkeypatch.setattr(aura_login, "sign_out", lambda server: ended.append(server) or True)
-    assert uninstall.uninstall(str(folder), exe=None, say=lambda _: None) == 0
-    assert ended == ["https://aura.test"]
 
 
 def test_what_is_stopped_is_autopilots_never_this_process_or_what_started_it(tmp_path):

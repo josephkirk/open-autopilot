@@ -20,14 +20,6 @@ local C = T.C
 local SetupPage = {}
 
 local MAX_WIDTH = 600
-local DISCLOSURE = "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of "
-	.. "Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the run."
-local AURA_BILLED = "Autopilot is maintained by the developers behind Aura, the multiagent AI solution to Unreal and "
-	.. "Unity game development. You can use your Aura subscription to run Autopilot. New users get free Aura credits."
-local SIGN_UP_URL = "https://app.tryaura.dev/auth/signup?src=autopilot"
--- What the Aura card says while the browser is open after Use another account (the other plugins say the same)
-local WRONG_ACCOUNT = "If the page shows the wrong account, sign out of Aura in your browser, then open the sign-in "
-	.. "page again."
 local FIRST_RUN_TEXT = "You’ve never used Autopilot with this game before. To help Autopilot understand your game, use "
 	.. "this first exploration run and watch it improve. Autopilot still works if you skip this step."
 local AGENTS = { "claude", "codex", "opencode" }
@@ -233,126 +225,16 @@ end
 
 -- --- step 1: account ------------------------------------------------------------------------------------------------
 
-local function auraCard(d: any, v: Instance)
-	local s = state(d)
-	local si = d.signIn or {}
-	local st = si.state
-	if st == "preparing" or st == "waiting" then
-		local a = card(v, C.infoLine)
-		if st == "preparing" then
-			head(a, "Sign in with Aura", "Getting ready", "info")
-			spinning(a, "Starting the sign-in…")
-		else
-			head(a, "Sign in with Aura", "In your browser", "info")
-			spinning(a, "Finish signing in in your browser…", "title")
-			if si.another then
-				T.label(a, WRONG_ACCOUNT, "small")
-			end
-			T.label(a, "If no page opened, open this address in your browser:", "small")
-			T.selectable(a, tostring(si.url or ""), { multiline = true, size = 11 })
-		end
-		local r = T.row(a, 6, true)
-		T.button(r, "Cancel", "quiet", function()
-			d:cancelSignIn()
-		end)
-	elseif st == "no_service" then
-		local a = card(v)
-		head(a, "Sign in with Aura")
-		T.label(a, "Signing in goes through the agent service. Run this in a terminal, then try again:", "small")
-		T.selectable(a, d.SERVE_COMMAND, { name = "Command", color = C.accent })
-		local r = T.row(a, 6, true)
-		T.button(r, "Try again", "primary", function()
-			d:beginSignIn()
-		end)
-		T.button(r, "Cancel", "quiet", function()
-			d:cancelSignIn()
-		end)
-	elseif st == "signed_in" then
-		local a = card(v, C.successLine)
-		head(a, "Sign in with Aura", "Signed in")
-		s.email = tostring(si.email or "")
-		local who = T.row(a, 8, true)
-		T.label(who, "Signed in as", "small", { wrap = false, color = C.muted })
-		T.label(who, if s.email ~= "" then s.email else "your Aura account", "title", { wrap = false })
-		local r = T.row(a, 6, true)
-		T.button(r, "Continue", "primary", function()
-			s.access = "aura"
-			go(d, 2)
-		end)
-		T.button(r, "Use another account", "quiet", function()
-			d:anotherAccount()
-		end)
-	elseif st == "error" then
-		local a = card(v, C.redLine)
-		head(a, "Sign in with Aura", "Not signed in", "bad")
-		T.label(a, tostring(si.message or ""), "dim", { color = C.red })
-		local r = T.row(a, 6, true)
-		T.button(r, "Try again", "primary", function()
-			d:beginSignIn()
-		end)
-	elseif s.creating then
-		-- (Create Account: Aura's sign-up page to open; once the account is made, Sign in)
-		local a = card(v, C.infoLine)
-		head(a, "Sign in with Aura", "In your browser", "info")
-		T.label(a, "Finish creating your Aura account", "title")
-		T.label(a, "Open this address in your browser to create your account:", "dim")
-		T.selectable(a, SIGN_UP_URL, { height = 28 })
-		T.label(a, "Once you have created your account, sign in and start using Autopilot", "dim")
-		local r = T.row(a, 6, true)
-		T.button(r, "Sign in", "primary", function()
-			s.creating = false
-			d:beginSignIn()
-		end)
-	else
-		local a = card(v)
-		head(a, "Sign in with Aura")
-		T.label(a, AURA_BILLED, "dim")
-		local r = T.row(a, 6, true)
-		T.button(r, "Create Account", "primary", function()
-			s.creating = true
-			SetupPage.render(d, d.setupFrame)
-		end)
-		T.button(r, "Sign in", "quiet", function()
-			d:beginSignIn()
-		end)
-	end
-end
-
 local function keysCard(d: any, v: Instance)
 	local s = state(d)
-	local st = (d.signIn or {}).state
-	if st == "preparing" or st == "waiting" or st == "no_service" then
-		return
-	end
-	if not s.keysShown then
-		local k = T.plate(v, { horizontal = true, gap = 8, name = "Keys" })
-		local l = T.label(k, "Bring your own keys (BYOK)", "caps", { wrap = false, fill = true })
-		if st == "signed_in" then
-			l.TextTransparency = 0.45
-		end
-		T.button(k, "Show", "quiet", function()
-			s.keysShown = true
-			SetupPage.render(d, d.setupFrame)
-		end, true)
-		return
-	end
 	local k = card(v)
 	local h = T.row(k, 8)
-	T.label(h, "Bring your own keys (BYOK)", "caps", { wrap = false, fill = true })
-	T.button(h, "Hide", "quiet", function()
-		s.keysShown = false
-		SetupPage.render(d, d.setupFrame)
-	end, true)
+	T.label(h, "Local agent setup", "caps", { wrap = false, fill = true })
 	local function field(caption: string): Frame
 		local f = T.col(k, 5)
 		T.label(f, caption, "caps", { wrap = false })
 		return f
 	end
-	local decision = T.input(field("Decision provider API key"), { mono = true, placeholder = "Optional",
-		text = s.decisionKey, name = "DecisionKey" })
-	decision:GetPropertyChangedSignal("Text"):Connect(function()
-		s.decisionKey = decision.Text
-	end)
 	dropdown(d, field("Coding Agent"), agentNow(d), AGENTS, AGENT_NAMES, true, function(a)
 		if providerNow(d) ~= (if a == "claude" then "anthropic" elseif a == "codex" then "openai" else providerNow(d)) then
 			s.llmKey = "" -- (a key typed for one LLM provider is never saved as another's)
@@ -374,7 +256,7 @@ local function keysCard(d: any, v: Instance)
 		s.llmKey = llm.Text
 	end)
 	local r = T.row(k, 6, true)
-	T.button(r, "Use my keys", "default", function()
+	T.button(r, "Continue", "default", function()
 		s.access = "own_keys"
 		go(d, 2)
 	end)
@@ -468,10 +350,8 @@ local function buildPrivacy(d: any, v: Instance)
 	local s = state(d)
 	title(v, "Privacy settings")
 	local c = card(v)
-	T.switch(c, s.share, "Share my runs to improve Autopilot", "Share my runs to improve Autopilot", function(on)
-		s.share = on
-	end)
-	T.label(c, DISCLOSURE, "dim")
+	s.share = false
+	T.label(c, "Run recordings and memories stay on this computer.", "dim")
 	local r = recap(d)
 	local kv = T.col(v, 0)
 	T.rule(kv)
@@ -578,7 +458,6 @@ function SetupPage.render(d: any, frame: Frame)
 	stepper(d, v)
 	if s.step == 1 then
 		title(v, "Welcome to Autopilot")
-		auraCard(d, v)
 		keysCard(d, v)
 	elseif s.step == 2 then
 		buildService(d, v)

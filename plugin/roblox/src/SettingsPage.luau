@@ -340,13 +340,8 @@ function SettingsPage.render(d: any, frame: Frame)
 	local v = T.column(sc, MAX_WIDTH, { 20, 18, 20, 18 }, 12)
 	accountCard(d, v)
 	runsList(d, v)
-	-- Share runs to improve Autopilot (the agent service's preferences.json share_data)
-	local share = settingCard(v, "Share runs to improve Autopilot", SHARING)
-	T.switch(share, Settings.get(d.plugin, "share") ~= false, "Data sharing on", "Data sharing off", function(on)
-		if not d.editor:setSharing(on) then
-			SettingsPage.render(d, frame) -- (not saved: the switch shows the setting as it is)
-		end
-	end, { disabled = d.mirror })
+	local share = settingCard(v, "Run data", "Run recordings and memories stay on this computer.")
+	T.label(share, "Data sharing off", "body")
 	-- Research agent: the hello's `research`, once flipped (until then the switch shows the agent service's own
 	-- default, on)
 	local chosen = Settings.get(d.plugin, "research")

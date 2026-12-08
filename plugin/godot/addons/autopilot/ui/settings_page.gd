@@ -220,15 +220,10 @@ func _setting_card(title: String, subtitle: String, control: Control) -> PanelCo
 
 ## Share runs to improve Autopilot: the switch (preferences.json share_data) with "Data sharing on/off" to its right (its
 ## own text: pressing the words flips it too), then the note under it when there is one.
-func _sharing_card(share: bool, note: String) -> PanelContainer:
+func _sharing_card(_share: bool, _note: String) -> PanelContainer:
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", HT.px(ROW_GAP))
-	box.add_child(_switch(share, SHARING_TITLE, SHARING_ON, SHARING_OFF, share_toggled))
-	if note != "":
-		var n := _label(note, "AutopilotMonoDim")
-		n.add_theme_color_override("font_color", HT.RED)
-		box.add_child(n)
-	return _setting_card(SHARING_TITLE, SHARING, box)
+	box.add_child(_label("Data sharing off", "AutopilotBody"))
+	return _setting_card("Run data", "Run recordings and memories stay on this computer.", box)
 
 
 ## Research agent: the switch (research_shown(): preferences.json research_agent once chosen) with "Research agent
@@ -576,40 +571,18 @@ static func _kind_word(kind: String) -> String:
 ## "busy": a run is going (the sign-in can't change until it is over: the dock sets it)}.
 ## frame: the agent service's last account frame ({} when none came); access: preferences.json's; with_aura: Use with
 ## Aura (the Aura app's agent service).
-static func account_view(frame: Dictionary, access, with_aura: bool, service_line := {}, sign_in := {}) -> Dictionary:
-	var view := {"kind": "none", "email": "", "keys": [null, null], "coding_agent": Prefs.DEFAULT_AGENT,
-		"llm_provider": "anthropic", "service": service_line, "sign_in": sign_in, "bill": {}, "credits": {}, "busy": false}
-	if with_aura:
-		view.kind = "aura_app"
-		view["bill"] = Usage.parse_account_bill(frame.get("bill"))  # (what the Aura app's account was billed, when it says)
-		view["credits"] = Usage.parse_out_of_credits(frame.get("out_of_credits"))
-		return view
-	var mode = frame.get("mode")
+static func account_view(frame: Dictionary, _access, _with_aura: bool, service_line := {}, _sign_in := {}) -> Dictionary:
+	var view := {"kind": "own_keys", "email": "", "keys": [null, null], "coding_agent": Prefs.DEFAULT_AGENT,
+		"llm_provider": "anthropic", "service": service_line, "bill": {}, "credits": {}, "busy": false}
 	var keys = frame.get("keys", {})
 	if typeof(keys) == TYPE_DICTIONARY:
-		view["keys"] = [keys.get("decision") if typeof(keys.get("decision")) == TYPE_STRING else null,
-			keys.get("llm") if typeof(keys.get("llm")) == TYPE_STRING else null]
-	if typeof(frame.get("email")) == TYPE_STRING:
-		view.email = frame.email
+		view["keys"] = [null, keys.get("llm") if typeof(keys.get("llm")) == TYPE_STRING else null]
 	if typeof(frame.get("coding_agent")) == TYPE_STRING and frame.coding_agent.strip_edges() != "":
 		view.coding_agent = frame.coding_agent.strip_edges()
 	if typeof(frame.get("llm_provider")) == TYPE_STRING and frame.llm_provider.strip_edges() != "":
 		view.llm_provider = frame.llm_provider.strip_edges()
 	else:
 		view.llm_provider = Prefs.AGENT_PROVIDERS.get(view.coding_agent.to_lower(), "anthropic")
-	if mode == "aura":
-		view.kind = "aura" if frame.get("signed_in") == true else "signed_out"
-		if view.kind == "aura":
-			view["bill"] = Usage.parse_account_bill(frame.get("bill"))
-			view["credits"] = Usage.parse_out_of_credits(frame.get("out_of_credits"))
-	elif mode == "own_keys":
-		view.kind = "own_keys"
-	elif mode == "none":
-		view.kind = "none"
-	elif access == "aura":
-		view.kind = "aura"  # (no account frame yet: as the setup chose)
-	elif access == "own_keys":
-		view.kind = "own_keys"
 	return view
 
 
@@ -628,85 +601,23 @@ const ACCOUNT_TAGS := {"aura": ["Aura", "ok"], "aura_app": ["Aura app", "ok"], "
 
 
 func _account_card(a: Dictionary) -> PanelContainer:
-	var kind := str(a.get("kind", "none"))
-	var email := str(a.get("email", ""))
 	_busy = a.get("busy", false) == true
-	var confirm := kind == "aura" and confirming_sign_out
-	var pv := _plate(false, 10, HT.RED_LINE if confirm else HT.RULE)
+	var pv := _plate(false, 10, HT.RULE)
 	var v: VBoxContainer = pv[1]
 	var head := HFlowContainer.new()
 	head.add_theme_constant_override("h_separation", HT.px(8))
-	head.add_child(_caps("Account"))
-	var tag: Array = ACCOUNT_TAGS.get(kind, ACCOUNT_TAGS.none)
-	head.add_child(HT.tag(tag[0], tag[1]))
+	head.add_child(_caps("Local agent"))
 	v.add_child(head)
-	var si: Dictionary = a.get("sign_in", {})
-	var signing := str(si.get("state", ""))
+	v.add_child(_label("Local agent setup", "AutopilotTitle"))
+	var keys: Array = a.get("keys", [null, null])
+	if keys.size() > 1 and keys[1] != null:
+		var text := "Saved on this computer: %s (%s) %s" % [Prefs.agent_name(a.get("coding_agent")), Prefs.llm_name(a.get("llm_provider")), keys[1]]
+		var k := _label(text, "AutopilotMono")
+		k.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(k)
+	_service(v, a.get("service", {}))
 	var buttons := _flow()
-	if confirm:
-		v.add_child(_label("Sign out %s on this computer?" % (email if email != "" else "of Aura"), "AutopilotTitle"))
-		v.add_child(_label("Every editor on this computer stops using Aura until you sign in again.", "AutopilotDim"))
-		buttons.add_child(_button("Sign out", "AutopilotDangerFill", func():
-			confirming_sign_out = false
-			account_action.emit("sign_out")))
-		buttons.add_child(_button("Cancel", "AutopilotQuiet", func():
-			confirming_sign_out = false
-			_rebuild()))
-		v.add_child(_margin(buttons, 0, 2, 0, 0))
-		return pv[0]
-	if kind in ["signed_out", "none"] and signing in ["preparing", "waiting", "error", "no_installer"]:
-		_sign_in_in_place(v, si)
-		return pv[0]
-	match kind:
-		"aura":
-			if email != "":
-				_email(v, email)
-			_period(v, a.get("bill", {}))
-			_credits(v, buttons, a.get("credits", {}))
-			_service(v, a.get("service", {}))
-			buttons.add_child(_rerun_button(false))
-			var sign_out := _button("Sign out", "AutopilotDanger", func():
-				confirming_sign_out = true
-				_rebuild())
-			if a.get("connected", true) == false:
-				# (signing out is the agent service's: not without it)
-				sign_out.disabled = true
-				sign_out.tooltip_text = "Connect to the agent service to sign out"
-				sign_out.mouse_filter = Control.MOUSE_FILTER_PASS
-			buttons.add_child(sign_out)
-		"aura_app":
-			v.add_child(_label("The Aura app’s agent service", "AutopilotTitle"))
-			_period(v, a.get("bill", {}))
-			_credits(v, buttons, a.get("credits", {}))
-			buttons.add_child(_rerun_button(false))
-		"own_keys":
-			v.add_child(_label("Your own keys", "AutopilotTitle"))
-			var keys: Array = a.get("keys", [null, null])
-			var parts := []
-			if keys[0] != null:
-				parts.append("Decision provider " + str(keys[0]))
-			if keys[1] != null:
-				parts.append("%s (%s) %s" % [Prefs.agent_name(a.get("coding_agent")), Prefs.llm_name(a.get("llm_provider")), keys[1]])
-			if not parts.is_empty():
-				var k := _label("Saved on this computer: " + " · ".join(parts), "AutopilotMono")
-				k.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				v.add_child(k)
-			_service(v, a.get("service", {}))
-			buttons.add_child(_rerun_button(false))
-		"signed_out":
-			if email != "":
-				_email(v, email)
-			var ended := _label("Your Aura sign-in on this computer ended.")
-			ended.add_theme_color_override("font_color", HT.RED)
-			v.add_child(ended)
-			_service(v, a.get("service", {}))
-			buttons.add_child(_button("Sign in again", "AutopilotPrimary", func(): account_action.emit("sign_in")))
-			buttons.add_child(_rerun_button(false, true))
-		_:
-			v.add_child(_label("Choose how to run Autopilot", "AutopilotTitle"))
-			_service(v, a.get("service", {}))
-			buttons.add_child(_rerun_button(true))
-	# (the buttons under a rule)
+	buttons.add_child(_rerun_button(false))
 	var foot := VBoxContainer.new()
 	foot.add_theme_constant_override("separation", HT.px(10))
 	foot.add_child(HT.rule())
@@ -813,45 +724,6 @@ func _while_idle(b: Button) -> Button:
 		b.tooltip_text = "Finish or stop the run first"
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 	return b
-
-
-## Sign in again, in the Account plate: preparing the agent service, waiting for the browser, or what went wrong.
-func _sign_in_in_place(v: VBoxContainer, si: Dictionary) -> void:
-	var row := _flow()
-	var state := str(si.get("state", ""))
-	match state:
-		"preparing":
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", HT.px(10))
-			h.add_child(W.Spinner.new())
-			h.add_child(_label(str(si.get("progress", "Starting the agent service…")), "AutopilotStrong"))
-			v.add_child(h)
-		"waiting":
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", HT.px(10))
-			h.add_child(W.Spinner.new())
-			h.add_child(_label("Finish signing in in your browser…", "AutopilotTitle"))
-			v.add_child(h)
-			var url := str(si.get("url", ""))
-			var u := _label(url, "AutopilotMono")
-			u.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-			v.add_child(u)
-			row.add_child(_button("Open again", "Button", func(): OS.shell_open(url)))
-			row.add_child(_button("Copy link", "AutopilotQuiet", func(): DisplayServer.clipboard_set(url)))
-		"no_installer":
-			var l := _label("No agent service found. Set Agent service command under Advanced, or run autopilot serve.")
-			l.add_theme_color_override("font_color", HT.AMBER)
-			v.add_child(l)
-		_:
-			var l := _label(str(si.get("message", "")))
-			l.add_theme_color_override("font_color", HT.RED)
-			v.add_child(l)
-			row.add_child(_button("Try again", "AutopilotPrimary", func(): account_action.emit("sign_in")))
-	if state == "error":
-		row.add_child(_rerun_button(false))
-	else:
-		row.add_child(_button("Cancel", "AutopilotQuiet", func(): account_action.emit("cancel_sign_in")))
-	v.add_child(row)
 
 
 func _dim(text: String) -> Label:

@@ -28,11 +28,7 @@
         Set up your own Claude Code or Codex for that: the MCP server, a skill and a frame describer
         (autopilot/connect.py); --remove takes them out.
 
---aura signs in with Aura: runs are billed to your Aura plan (autopilot/aura.py), instead of using your own keys. So
-does choosing Aura in a plugin's first-run setup (read before every run: autopilot/account.py), whose sign-in the plugin
-asks this agent service for. Without the Aura app, a run with no sign-in opens Aura's sign-in in the browser; `autopilot
-login` signs in ahead of time (`--another-account`: pick the account on Aura's page rather than go on with the one the
-browser is signed in to) and `autopilot logout` signs out (autopilot/aura_login.py).
+Runs use a local Imajev decision model and a local coding agent.
 
 PATH is any engine's project: an Unreal .uproject (or its folder), a Unity project folder (the one with
 ProjectSettings/), or a Godot project.godot (or its folder).
@@ -51,8 +47,6 @@ from . import (
     account,
     agents,
     aura,
-    aura_login,
-    aura_memory,
     bridge,
     engines,
     memory,
@@ -60,7 +54,6 @@ from . import (
     run_choice,
     runtime,
     telemetry,
-    training,
 )
 from . import codex as codexmod
 from . import detectors as detectorsmod
@@ -697,59 +690,9 @@ def as_claim(prompt):
     return prompt if re.match(r"(?i)\s*verify", prompt) else f"Verify: {prompt.strip()}"
 
 
-def start_aura_run(link, kind, project, path=None, trace=None, model=None, disable_premium_models=False,
-                   thinking_level=None, client=None):
-    """With AUTOPILOT_AURA_URL set: the run, started with Aura (autopilot/aura.py), to play inside of; project: the
-    project's name; trace: the start frame's run "trace" (where in Aura the run was asked for), passed on to Aura;
-    model: its run "model" (the model picked in Aura's chat), which Aura answers with the agent and model to play,
-    disable_premium_models its run "disable_premium_models" (Aura's chat's "Disable Premium Models", for Auto), and
-    thinking_level its run "thinking_level" (the level picked in Aura's chat for that model); client: the MCP client
-    whose own agent works on the run (a Desk's: codex, claude-code), None for a run an agent of Autopilot's plays.
-    Its memory is kept in the project's own folder (codex.project_of). Raises aura.Refused, with what to tell the
-    user, when Aura won't start it (a signed-out user signs in on Aura's website)."""
-    hello = getattr(link, "hello", None) or {}
-    folder = codexmod.project_of({**hello, "project": hello.get("project") or project})
-    where = path or remember_project(folder, None)
-
-    def start(token):
-        try:
-            return aura.Run(token, kind, getattr(link, "mode", None), project,
-                            say=lambda text: link.status(text), project_key=hello.get("project_id") or project,
-                            trace=trace, model=model, disable_premium_models=disable_premium_models,
-                            thinking_level=thinking_level, client=client).start()
-        except aura.Refused as e:
-            print(f"Aura refused the run: HTTP {e.status} {e.code} {e.message}")
-            raise
-
-    # Each session this machine has, in turn (aura.session_tokens): one Aura doesn't take (the Aura app's, signed in to
-    # another Aura server) gives way to the next
-    run = None
-    for token in aura.session_tokens(link, where):
-        try:
-            run = start(token)
-            break
-        except aura.Refused as e:
-            if e.status != 401 or getattr(link, "auth_token", None):
-                raise aura.Refused(e.status, aura.refusal_words(e), e.code) from None
-    if run is None:
-        # No session Aura takes: sign in on Aura's website (the browser opens), then go on; never on the Aura app's own
-        # sign-in page, which is blank outside the app. Only for an editor, where someone is there to do it; a game run
-        # on its own (CI) is told how
-        if hello.get("host") == "game":
-            raise aura.Refused(401, "Sign in to Aura first: run `autopilot login`, then start the run again.",
-                               "UNAUTHENTICATED") from None
-        aura_login.forget(aura.api_url())  # (a kept session Aura no longer takes)
-        try:
-            session = aura_login.sign_in(aura.api_url(), say=lambda text: link.status(text))
-            account.forget_models()  # (maybe another account: its own model list is asked for)
-        except aura_login.SignInError as s:
-            raise aura.Refused(401, f"{s} Sign in to Aura, then start the run again.", "UNAUTHENTICATED") from None
-        try:
-            run = start(session["access_token"])
-        except aura.Refused as e2:
-            raise aura.Refused(e2.status, aura.refusal_words(e2), e2.code) from None
-    run.restore_memory(codexmod.project_dir(folder))
-    return run
+def start_aura_run(*args, **kwargs):
+    """Aura-hosted runs are unavailable in the local edition."""
+    raise aura.Refused(400, "Aura is unavailable; use the local Imajev server.")
 
 
 GO_ON_SECONDS = 60  # the least time left for a run to go on on the free allowance (go_on_aura_free)
@@ -878,7 +821,7 @@ def run_prompt(link, prompt, path=None, model=None, timeout=None, stop=None, sen
     (telemetry.sharing, and for a run through Aura the user's Aura account), it is kept whole in the run's
     telemetry/ folder and sent once the plugin has the result (autopilot/training.py).
     """
-    run = upload = kept = learned = recording = recordings = missing = None
+    run = learned = recording = recordings = missing = None
     credits_refused = False
     if feed is not None:
         feed.start()
@@ -965,14 +908,6 @@ def run_prompt(link, prompt, path=None, model=None, timeout=None, stop=None, sen
             root = codexmod.project_dir(project)
             run_id = memory.new_run(root)  # (its own folder, even beside another service's run of this second)
             share = telemetry.sharing(getattr(link, "hello", None)) and (run is None or bool(run.training))
-            hello = getattr(link, "hello", None) or {}
-            key = hello.get("project_id") or hello.get("project") or project  # (the project's key, as Aura keeps it)
-            # With the user's own keys, a shared run's memory is kept with Aura for this install, as a run through
-            # Aura's is for the team (what other folders saved is fetched first; saved after the result)
-            if run is None and share:
-                kept = aura_memory.install_memory(key, say=lambda text: link.status(text))
-                if kept:
-                    kept.restore(root)
             info = {"through_aura": bool(run), "aura_run": getattr(run, "run_id", None)}
             before = memory.snapshot(root)
             provider = getattr(agent, "current_provider", lambda: "anthropic")()
@@ -1017,8 +952,6 @@ def run_prompt(link, prompt, path=None, model=None, timeout=None, stop=None, sen
                 keep_game(game)  # (the next run of the agent's goes on in it)
             else:
                 close_game(link)  # (every harness has run, and the recording has stopped)
-            if share:
-                upload = (root, project if run else key, run)
         if isinstance(ends.error, StoppedWhileWaiting):
             report = stopped_waiting_report(kind)
         elif ends.error is not None:
@@ -1057,14 +990,6 @@ def run_prompt(link, prompt, path=None, model=None, timeout=None, stop=None, sen
     except Exception:
         pass
     AFTER_RUN[:] = [t for t in AFTER_RUN if t.is_alive()]  # (`autopilot serve` runs many)
-    if kept:
-        saving = threading.Thread(target=kept.save, args=(upload[0],), name="memory-save", daemon=False)
-        saving.start()
-        AFTER_RUN.append(saving)
-    if upload:
-        sending = training.upload_later(*upload)
-        if sending is not None:
-            AFTER_RUN.append(sending)
     if run is not None or credits_refused:
         account.send_state(link)  # (with the period's bill, and whether the team has credits, as they are now)
     return frame["exit_code"]
@@ -1384,11 +1309,9 @@ def replay_decisions(link, project, live):
     if not live:
         yield None
         return
-    if not aura.enabled() and not (os.environ.get("TYPESAFE_API_KEY") or "").strip():
-        raise NoDecisions(
-            "Replaying with live decisions needs Autopilot's decision model: sign in to Aura (`autopilot login`, then "
-            "replay with --aura) or add the line TYPESAFE_API_KEY=<the key> (https://typesafe.ai) to "
-            f"{account._user_env_path()}. Or replay with --recorded: the recorded decisions, no model.")
+    missing = decision_key_missing()
+    if missing:
+        raise NoDecisions(missing)
     try:
         run = start_aura_run(link, "verify", (getattr(link, "hello", None) or {}).get("project") or project) \
             if aura.enabled() else None
@@ -1588,14 +1511,13 @@ def headless_refused(args):
 
 
 def decision_key_missing():
-    """Why a run with the user's own keys can't start (its decision model has no key; a run through Aura needs none),
-    or None. Told to the user's own agent (`autopilot mcp`): the key goes in the file, never into its conversation."""
-    if aura.enabled() or (os.environ.get("TYPESAFE_API_KEY") or "").strip():
+    """Report whether the local decision server is ready for a run."""
+    from .imajev import ImajevClient
+
+    client = ImajevClient()
+    if client.ready():
         return None
-    return ("Autopilot needs a key for its decision model, the one that plays the game (TypeSafe: "
-            f"https://typesafe.ai). Add the line TYPESAFE_API_KEY=<the key> to {account._user_env_path()}, or enter it "
-            "in the Autopilot tab's account setup in the editor (or choose Aura there). Don't paste the key into this "
-            "conversation. Then call start_run again.")
+    return f"The local Imajev decision server is not ready at {client.url}. Start it, then call start_run again."
 
 
 def external_run(params):
@@ -1744,7 +1666,6 @@ def cmd_serve(link, args):
     run_choice.started_with(getattr(args, "model", None))  # (the model the run box starts on)
     send_memory_state(link)
     account.send_state(link)
-    sign_in = account.SignIn(link)  # (the plugin's requests to sign in to Aura: autopilot/account.py)
     done = []  # the command-line run's result, for a plugin that lost it and asks again (answer_again)
     lanes = Lanes()  # the runs going now
     lock = lanes.lock  # (what goes, as the tab's frames and the user's own agent's start calls see it)
@@ -1927,7 +1848,7 @@ def cmd_serve(link, args):
                     feed.replay(link, int(msg.get("activity_since") or 0))
                 except (TypeError, ValueError):
                     feed.replay(link, 0)
-        elif account.handle(link, msg, sign_in):
+        elif account.handle(link, msg):
             pass
         elif kind == "start":
             if lanes.busy():
@@ -1988,8 +1909,6 @@ def parser():
     s.add_argument("--http-port", type=int, help=HTTP_HELP)
     s.add_argument("--project", dest="path", help=project_help)
     s.add_argument("--model", help="the language model (default: AUTOPILOT_MODEL)")
-    s.add_argument("--aura", action="store_true",
-                   help="sign in with Aura: run on your Aura plan instead of your own keys")
     s.add_argument("--exit-with", type=int, metavar="PID",
                    help="end once the process PID has ended (for a program that starts Autopilot and owns it)")
     s.add_argument("--headless", action="store_true",
@@ -2009,8 +1928,6 @@ def parser():
     p.add_argument("--model", help="the language model (default: AUTOPILOT_MODEL)")
     p.add_argument("--level", help="the level to play: a path or a name (default: the one the prompt means, as the "
                                    "agent decides, else the one open in the editor)")
-    p.add_argument("--aura", action="store_true",
-                   help="sign in with Aura: run on your Aura plan instead of your own keys")
     p.add_argument("--build", help="a built game to play the prompt on, with no editor: an Unreal packaged game, a "
                                    "Unity player or a Godot export (a Development build, which carries the plugin)")
     p.add_argument("--watch", action="store_true", help="show the game in a window (default: headless)")
@@ -2033,8 +1950,6 @@ def parser():
     r.add_argument("--seconds", type=float, default=60)
     r.add_argument("--port", type=int, default=8765)
     r.add_argument("--no-restart", action="store_true", help="go on from where the game is")
-    r.add_argument("--aura", action="store_true",
-                   help="sign in with Aura: run on your Aura plan instead of your own keys")
     rg = sub.add_parser("regress", help="replay the regressions (harnesses of CONFIRMED claims), the decision model "
                                         "deciding in play (no agent): starts the game headless (--project), a build "
                                         "of it (--build), or waits for the editor (--no-launch)")
@@ -2061,8 +1976,6 @@ def parser():
     rg.add_argument("--recorded", action="store_true",
                     help="replay the recorded decisions, with no model (for a game that plays the same each time); "
                          "by default the decision model decides in play, as it did when the claim was confirmed")
-    rg.add_argument("--aura", action="store_true",
-                    help="sign in with Aura: the decision model runs on your Aura plan instead of your own key")
     rg.add_argument("--level", help="the level to replay a regression in when it doesn't name one (one saved before "
                                     "regressions kept their level): a path such as /Game/Maps/Arena; a build starts "
                                     "in its default map, often a menu")
@@ -2081,14 +1994,6 @@ def parser():
                                    "(autopilot regress --build) and runs tests on it (autopilot play --build)")
     qa.add_argument("--build", help="the build to start with (remembered from the last time otherwise)")
     qa.add_argument("--regressions", help="the regressions folder to start with (the game's Autopilot/regressions)")
-    li = sub.add_parser("login", help="sign in to Aura on its website (for runs with Aura without the Aura app)")
-    li.add_argument("--server", help=SERVER_HELP)
-    li.add_argument("--another-account", action="store_true",
-                    help="sign in with another account: Aura's page lets you pick it rather than going on with the one "
-                         "your browser is signed in to (if it still shows that one, sign out of Aura in the browser "
-                         "and try again); the sign-in kept before is ended")
-    lo = sub.add_parser("logout", help="sign out of Aura (the sign-in `autopilot login` kept)")
-    lo.add_argument("--server", help=SERVER_HELP)
     u = sub.add_parser("uninstall", help="remove Autopilot from this computer (shared run data already sent stays)")
     u.add_argument("--keep-memory", action="store_true", help="keep what Autopilot learned about your games")
     u.add_argument("--yes", action="store_true", help="remove without asking")
@@ -2144,11 +2049,6 @@ def main(argv=None):
         aura.use_default()
     account.fix_at_start()
     account.follow_preferences()
-    if args.cmd in ("login", "logout"):
-        server = (args.server or "").rstrip("/") or account.server()
-        if args.cmd == "logout":
-            return aura_login.main_logout(server)
-        return aura_login.main_login(server, choose_account=args.another_account)
     if args.cmd == "codex":
         return cmd_codex(args)
     if args.cmd == "connect":

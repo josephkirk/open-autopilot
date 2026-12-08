@@ -200,92 +200,8 @@ namespace Autopilot.Playtest.Editor
         {
             page.Add(Title("Welcome to Autopilot"));
 
-            var client = EditorHost.Client;
-            var sign = client?.SignIn;
-            var going = SigningIn || (sign != null && sign.Going);
-            var signedIn = !going && sign != null && sign.State == SignInState.SignedIn;
-
-            if (going) page.Add(SignInWaitingCard(client, true));
-            else if (signedIn) page.Add(SignedInCard(client));
-            else page.Add(AuraCard(sign));
-
-            // (while the sign-in gets ready or waits: no keys card, Cancel brings the choices back; else the keys card
-            // folded, Show opens it, Hide folds it again; dimmed once signed in)
-            if (!going) page.Add(KeysCard(signedIn));
-        }
-
-        VisualElement AuraCard(SignInState sign)
-        {
-            var failed = sign != null && sign.State == SignInState.Failed;
-            var card = Card("plate stack-10 setup-card" + (failed ? " bad" : ""));
-            // (a failed sign-in: Not signed in and Try again)
-            card.Add(CardHead("Sign in with Aura", failed ? Tag("Not signed in", "red") : null));
-            if (failed)
-            {
-                card.Add(Para(sign.Message, "t-red"));
-                var again = Box("buttons");
-                again.Add(Btn("Try again", BeginSignIn, "primary"));
-                card.Add(again);
-                return card;
-            }
-            if (creatingAccount)
-            {
-                // (Create Account opened Aura's account creation page: once the account is made, Sign in as below)
-                var next = Card("plate stack-10 setup-card going");
-                next.Add(CardHead("Sign in with Aura", Tag("In your browser", "info")));
-                var finish = L("Finish creating your Aura account", "big");
-                finish.style.whiteSpace = WhiteSpace.Normal;
-                next.Add(finish);
-                next.Add(Para("Once you have created your account, sign in and start using Autopilot", "setup-text"));
-                var signIn = Box("buttons");
-                signIn.Add(Btn("Sign in", BeginSignIn, "primary"));
-                next.Add(signIn);
-                return next;
-            }
-            // (both in the browser, the Aura app installed or not: Aura's account creation page first, its sign-in
-            // second; the Aura app's own choice, UseAuraApp, isn't offered)
-            card.Add(Para(AuraLine, "setup-text"));
-            var buttons = Box("buttons");
-            buttons.Add(Btn("Create Account", CreateAccount, "primary"));
-            buttons.Add(Btn("Sign in", BeginSignIn, "quiet"));
-            card.Add(buttons);
-            return card;
-        }
-
-        /// <summary>Aura's account creation page in the browser, and the Aura card's next page: Sign in once the
-        /// account is made.</summary>
-        void CreateAccount()
-        {
-            Application.OpenURL(SignUpUrl());
-            creatingAccount = true;
-            Changed();
-            Refresh(true);
-        }
-
-        /// <summary>Aura's account creation page (&lt;server&gt;/auth/signup?src=autopilot) on the Aura server the sign-in goes to:
-        /// autopilot.env's AUTOPILOT_AURA_SERVER, else the one the package was built for (AgentService~/settings.env),
-        /// else Aura's own (https://app.tryaura.dev).</summary>
-        public static string SignUpUrl(string envPath = null, string installerDir = null)
-        {
-            const string key = "AUTOPILOT_AURA_SERVER";
-            var server = AutopilotEnv.Value(key, envPath);
-            var dir = installerDir ?? AgentService.InstallerDir();
-            if (string.IsNullOrWhiteSpace(server) && dir != null) server = AutopilotEnv.Value(key, System.IO.Path.Combine(dir, "settings.env"));
-            server = (server ?? "").Trim().TrimEnd('/');
-            return (server.Length > 0 ? server : "https://app.tryaura.dev") + "/auth/signup?src=autopilot";
-        }
-
-        void UseAuraApp()
-        {
-            CancelSignIn();
-            var s = PlaytestSettings.Get();
-            s.UseWithAura = true;
-            s.Save();
-            SetupChoice = ChoiceAuraApp;
-            SetupAccess = Preferences.AccessAura;
-            SetupEmail = "";
-            EditorHost.Client?.AskAccount();
-            GoToStep(3);
+            keysShown = true;
+            page.Add(KeysCard(false));
         }
 
         VisualElement KeysCard(bool dimmed)
@@ -294,7 +210,7 @@ namespace Autopilot.Playtest.Editor
             {
                 // (folded until Show; dimmed once signed in)
                 var closed = Card("plate setup-card plate-row quietcard" + (dimmed ? " dimmed" : ""));
-                closed.Add(Lbl("Bring your own keys (BYOK)", "grow"));
+                closed.Add(Lbl("Local agent setup", "grow"));
                 closed.Add(Btn("Show", () =>
                 {
                     keysShown = true;
@@ -305,16 +221,10 @@ namespace Autopilot.Playtest.Editor
 
             var card = Card("plate stack-10 setup-card");
             var head = Row("plate-row");
-            head.Add(Lbl("Bring your own keys (BYOK)", "grow"));
-            head.Add(Btn("Hide", () =>
-            {
-                keysShown = false;
-                Refresh(true);
-            }, "quiet small"));
+            head.Add(Lbl("Local agent setup", "grow"));
             card.Add(head);
             // (stacked, each full width, in every layout: the LLM key shares its row with the provider's dropdown)
             var fields = Box("col keys");
-            fields.Add(KeyField("Decision provider API key", "Optional", typedDecision, v => typedDecision = v));
             var provider = ProviderPick();
             fields.Add(CodingAgentField(provider));
             var llm = LlmKeyField(provider);
@@ -322,7 +232,7 @@ namespace Autopilot.Playtest.Editor
             fields.Add(llm);
             card.Add(fields);
             var buttons = Box("buttons");
-            buttons.Add(Btn("Use my keys", UseMyKeys, Wide ? "" : "full"));
+            buttons.Add(Btn("Continue", UseMyKeys, Wide ? "" : "full"));
             card.Add(buttons);
             return card;
         }
@@ -468,7 +378,6 @@ namespace Autopilot.Playtest.Editor
             typedLlm = "";
             pickedAgent = agent;  // (Back shows what was saved)
             pickedProvider = provider;
-            CancelSignIn();
             var s = PlaytestSettings.Get();
             s.UseWithAura = false;
             s.Save();
@@ -476,232 +385,6 @@ namespace Autopilot.Playtest.Editor
             SetupAccess = Preferences.AccessOwnKeys;
             SetupEmail = "";
             GoToStep(2);
-        }
-
-        // -- the browser sign-in (section 2 of the spec: done by the agent service, asked over the connection) -------
-
-        /// <summary>Sign in with Aura through the browser: the agent service is installed, started and connected to
-        /// as needed (DriveSignIn, each tick), then asked to sign in.</summary>
-        void BeginSignIn() => BeginSignIn(false);
-
-        void BeginSignIn(bool anotherAccount)
-        {
-            creatingAccount = false;
-            signInAnother = anotherAccount;
-            var s = PlaytestSettings.Get();
-            if (s.UseWithAura)
-            {
-                // (the sign-in is the user's own agent service's, not the Aura app's)
-                s.UseWithAura = false;
-                s.Save();
-                var c = EditorHost.Client;
-                if (c != null && (c.WantConnected || c.Connected)) EditorHost.Disconnect(false);
-            }
-            EditorHost.Client?.ClearSignIn();
-            if (AgentService.Current == AgentService.Phase.Failed || AgentService.Current == AgentService.Phase.InstallFailed)
-                AgentService.TryAgain();
-            SigningIn = true;
-            nextKick = 0;
-            Changed();
-            DriveSignIn();
-            Refresh(true);
-        }
-
-        /// <summary>Stop a sign-in being prepared or waited for (the agent service is told; it shows nothing).</summary>
-        void CancelSignIn()
-        {
-            SigningIn = false;
-            EditorHost.Client?.CancelAuraSignIn();
-            Changed();
-        }
-
-        /// <summary>A sign-in asked already whose connection to the agent service closed: shown as being prepared again,
-        /// and the agent service brought back the same way (the client asks again once connected).</summary>
-        static bool SignInAway(PlaytestClient client) => client != null && client.SignIn.Going && !client.Connected;
-
-        /// <summary>Each tick while a sign-in is being prepared: get the agent service up and connected, then ask.</summary>
-        void DriveSignIn()
-        {
-            var client = EditorHost.Client;
-            if (!SigningIn && !SignInAway(client)) return;
-            if (Uninstall.Holds) return;  // (removed from this computer: nothing is started)
-            if (SigningIn && client != null && client.CanSignIn)
-            {
-                SigningIn = false;
-                if (signInAnother) client.AuraSignOut();
-                client.AskAuraSignIn(signInAnother);
-                signInAnother = false;
-                Changed();
-                MarkDirty();
-                return;
-            }
-            if (SigningIn && client != null && client.Connected && client.BrainRole != null && !client.BrainHasAccount)
-            {
-                SigningIn = false;
-                setupProblem = "This agent service can’t sign in to Aura: install it again, then try again.";
-                Changed();
-                MarkDirty();
-                return;
-            }
-            switch (AgentService.Current)
-            {
-                case AgentService.Phase.Idle:
-                    AgentService.Start();
-                    break;
-                case AgentService.Phase.NotInstalled:
-                    AgentService.Install();  // (asking to sign in is asking for what it needs)
-                    break;
-                case AgentService.Phase.Running:
-                {
-                    var now = EditorApplication.timeSinceStartup;
-                    if ((client == null || !client.Connected) && now >= nextKick)
-                    {
-                        nextKick = now + 4;
-                        var s = PlaytestSettings.Get();
-                        EditorHost.Ensure().Connect(s.Url, s.Token, false);
-                    }
-                    break;
-                }
-            }
-        }
-
-        /// <summary>The Aura card while a sign-in is prepared or waits for the browser (setup: the setup's card; else
-        /// the Settings page's account corner).</summary>
-        VisualElement SignInWaitingCard(PlaytestClient client, bool setup)
-        {
-            var away = SignInAway(client);
-            var waiting = !away && client != null && client.SignIn.State == SignInState.Waiting;
-            var card = Card("plate stack-10 setup-card going");
-            card.Add(CardHead("Sign in with Aura", waiting ? Tag("In your browser", "info") : Tag("Getting ready", "info")));
-
-            var phase = AgentService.Current;
-            var stuck = (SigningIn || away) && (phase == AgentService.Phase.NoInstaller || phase == AgentService.Phase.Failed || phase == AgentService.Phase.InstallFailed);
-            if (stuck)
-            {
-                card.RemoveFromClassList("going");
-                card.AddToClassList("bad");
-                ServiceProblem(card, phase);
-                var b = Box("buttons");
-                if (phase != AgentService.Phase.NoInstaller)
-                {
-                    b.Add(Btn(ViewLogs, AgentService.OpenLog));
-                    b.Add(Btn("Try again", AgentService.TryAgain, "primary"));
-                }
-                b.Add(Btn("Cancel", CancelSignIn, "quiet"));
-                card.Add(b);
-                return card;
-            }
-            if (!waiting)
-            {
-                // Getting ready: the agent service set up, started, then Aura's page opened in the browser
-                var now = PreparingStep(client);
-                var steps = Box("col prep-steps");
-                var words = new[] { "Setting up the agent service…", "Starting the agent service…", "Finish signing in in your browser…" };
-                for (var i = 0; i < words.Length; ++i) steps.Add(PrepStep(words[i], i < now ? "done" : i == now ? "now" : "todo"));
-                steps.style.marginBottom = 0;
-                card.Add(steps);
-                var b = Box("buttons");
-                b.Add(Btn("Cancel", CancelSignIn, "quiet"));
-                card.Add(b);
-                return card;
-            }
-
-            var url = client.SignIn.Url;
-            card.Add(Progress("Finish signing in in your browser…", "big"));
-            if (client.SignIn.AnotherAccount)
-            {
-                var wrong = L(WrongAccount, "small t-muted");
-                wrong.style.whiteSpace = WhiteSpace.Normal;
-                card.Add(wrong);
-            }
-            void Open()
-            {
-                if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
-            }
-            void Copy() => EditorGUIUtility.systemCopyBuffer = url;
-            if (Wide)
-            {
-                var link = Row("linkbox");
-                var u = L(url, "grow nowrap");
-                u.tooltip = url;
-                link.Add(u);
-                link.Add(Btn("Copy link", Copy, "quiet small"));
-                card.Add(link);
-                var buttons = Box("buttons");
-                buttons.Add(Btn("Open again", Open));
-                buttons.Add(Btn("Cancel", CancelSignIn, "quiet"));
-                card.Add(buttons);
-                return card;
-            }
-            // Narrow: the link in full, the two buttons side by side, Cancel under them
-            var box = Box("linkbox narrow");
-            var full = L(AutopilotText.Breakable(url));
-            full.tooltip = url;
-            box.Add(full);
-            card.Add(box);
-            var pair = Row("pair");
-            pair.Add(Btn("Open again", Open, "half first"));  // (first: the gap after it; USS has no :first-child)
-            pair.Add(Btn("Copy link", Copy, "half"));
-            card.Add(pair);
-            var cancel = Btn("Cancel", CancelSignIn, "quiet");
-            cancel.style.alignSelf = Align.FlexStart;
-            card.Add(cancel);
-            return card;
-        }
-
-        /// <summary>Which of the three getting-ready steps is going: 0 set up (installing), 1 started and connected
-        /// to, 2 the browser opened on Aura's page.</summary>
-        static int PreparingStep(PlaytestClient client)
-        {
-            if (client != null && client.SignIn.State == SignInState.Asked && client.Connected) return 2;
-            var phase = AgentService.Current;
-            return phase == AgentService.Phase.Installing || phase == AgentService.Phase.NotInstalled ? 0 : 1;
-        }
-
-        static VisualElement PrepStep(string text, string state)
-        {
-            var row = Row("prep-step " + state);
-            if (state == "done") row.Add(new Check(14));
-            else if (state == "now") row.Add(new Spinner());
-            else row.Add(Box("ring"));
-            var l = L(text, state == "now" ? "body-500 grow" : state == "done" ? "t-sec2 grow" : "t-muted grow");
-            row.Add(l);
-            if (state == "done") row.Add(L("done", "mono tiny t-muted"));
-            return row;
-        }
-
-        VisualElement SignedInCard(PlaytestClient client)
-        {
-            var card = Card("plate stack-10 setup-card ok");
-            card.Add(CardHead("Sign in with Aura", Tag("Signed in", "lime")));
-            var who = Box("signed-as");
-            who.Add(L("Signed in as", "small t-muted"));
-            who.Add(L(client.SignIn.Email, "big"));
-            card.Add(who);
-            var buttons = Box("buttons");
-            buttons.Add(Btn("Continue", () =>
-            {
-                SetupChoice = ChoiceAura;
-                SetupAccess = Preferences.AccessAura;
-                SetupEmail = client.SignIn.Email;
-                GoToStep(2);
-            }, "primary"));
-            buttons.Add(Btn("Use another account", () =>
-            {
-                // (signed out first, then signed in with Aura's page asked to let the user pick the account; an older
-                // agent service ignores that and signs in as before)
-                var c = EditorHost.Client;
-                if (c == null || !c.CanSignIn)
-                {
-                    BeginSignIn(true);
-                    return;
-                }
-                c.AuraSignOut();
-                c.AskAuraSignIn(true);
-                Refresh(true);
-            }, "quiet"));
-            card.Add(buttons);
-            return card;
         }
 
         static VisualElement Progress(string text, string classes = "")
@@ -914,11 +597,8 @@ namespace Autopilot.Playtest.Editor
         {
             page.Add(Title("Privacy settings"));
             var card = Card("plate stack-10 setup-card");
-            var share = Switch("Share my runs to improve Autopilot", setupShare);
-            share.AddToClassList("share-toggle");
-            share.RegisterValueChangedCallback(e => setupShare = e.newValue);
-            card.Add(share);
-            card.Add(Para(TrainLine, "setup-text share-text"));
+            setupShare = false;
+            card.Add(Para("Run recordings and memories stay on this computer.", "setup-text"));
             page.Add(card);
 
             var recap = Box("recap");

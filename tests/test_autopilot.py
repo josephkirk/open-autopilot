@@ -2305,61 +2305,6 @@ def test_a_report_is_kept_in_the_plugins_words_wherever_it_is_read(game, tmp_pat
     assert {k: saved[k] for k in want} == want and saved["outcome"] == "CONFIRMED"
 
 
-def test_jev_client_asks_for_an_exact_version(monkeypatch):
-    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
-    monkeypatch.setenv("TYPESAFE_DEFAULT_MODEL", "jev-latest")  # (the SDK's own default: not what Jev plays with)
-    monkeypatch.delenv("AUTOPILOT_JEV_MODEL", raising=False)
-    assert runtime.jev_client(warm=False)._config.default_model == runtime.JEV_MODEL == "jev-1.13.0"
-    monkeypatch.setenv("AUTOPILOT_JEV_MODEL", "jev-1.14.0")
-    assert runtime.jev_client(warm=False)._config.default_model == "jev-1.14.0"
-
-
-def test_jev_client_keeps_its_connection_and_server_warm(monkeypatch):
-    import gc
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-    seen = []  # (path, client port) per request
-
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"  # (keep-alive)
-
-        def do_GET(self):
-            seen.append((self.path, self.client_address[1]))
-            body = b'{"models": []}'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        monkeypatch.setenv("TYPESAFE_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
-        monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
-        monkeypatch.setattr(runtime, "WARM_EVERY", 0.3)
-        monkeypatch.setattr(runtime, "WARM_POLL", 0.05)
-        client = runtime.jev_client()
-        deadline = time.monotonic() + 5
-        while len(seen) < 3 and time.monotonic() < deadline:
-            time.sleep(0.05)
-        # Warmed at once, then again while idle, all on the one connection kept open
-        assert len(seen) >= 3 and {p for p, _ in seen} == {"/v1/models"}
-        assert len({port for _, port in seen}) == 1
-        del client
-        gc.collect()
-        time.sleep(0.5)
-        quiet = len(seen)
-        time.sleep(0.7)
-        assert len(seen) == quiet  # (a dropped client stops its keep-warm calls)
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
 def test_a_roblox_games_network_note_says_the_reads_go_to_the_server(tmp_path, monkeypatch):
     """Roblox's context `net` ({"mode": "client", "rc_side": "server"}): every play session is a client of the game's
     server, and the plugin's reads go to the server, so the note says that, not Unreal's server world or Godot's other

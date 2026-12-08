@@ -218,10 +218,6 @@ var service = Service.new()  # lib/service.gd
 var auto_start_allowed := false  # the dock may start the agent service (not in a headless editor: automation)
 ## The Aura sign-in asked for here: {} (none), {"state": "preparing" | "waiting" | "signed_in" | "error" |
 ## "no_installer", "url", "email", "message", "log"}
-var sign_in := {}
-var _sign_in_send := false  # aura_sign_in is still to be sent (once the agent service is connected)
-var sign_in_another := false  # the sign-in is "Use another account"'s (the setup says what to do if the page is wrong)
-var _sign_in_installed := false  # this sign-in ran the installer already
 var _connect_when_ready := false  # connect once the agent service started is ready
 var _ensure_at := 0.0
 var _meta_local := {}  # the settings outside the editor (checks)
@@ -399,7 +395,6 @@ func _ready() -> void:
 	bridge.usage_received.connect(_on_usage)
 	bridge.bill_received.connect(_on_bill)
 	bridge.account_changed.connect(_on_account)
-	bridge.sign_in_frame.connect(_on_sign_in_frame)
 	bridge.inspect = show_policy_log()
 	_mirror_settings()
 	_usage_runs = Usage.load_runs(_usage_path())
@@ -3128,7 +3123,6 @@ func _process(delta: float) -> void:
 	if _reset in ["done", "failed"] and Time.get_ticks_msec() / 1000.0 >= _reset_until:
 		_reset = ""  # (how the reset went: shown STATUS_FOR seconds)
 		_render_footer()
-	_tick_sign_in()
 	_tick_service()
 	if not _copies.is_empty():
 		_poll_copies()
@@ -3420,9 +3414,6 @@ func _save_setting(changes: Dictionary) -> void:
 
 func _open_setup() -> void:
 	onboarding = true
-	sign_in = {}
-	_sign_in_send = false
-	bridge.forget_sign_in()
 	_setup.open(Prefs.share_data(Prefs.load_preferences()))
 	ask_account()
 
@@ -3442,9 +3433,6 @@ func _on_setup_finished(access: String, share: bool, use_aura := false) -> void:
 		onboarding = false
 	else:
 		_setup.first_run()
-	sign_in = {}
-	_sign_in_send = false
-	bridge.forget_sign_in()
 	if access in ["aura", "own_keys"]:
 		_set_use_with_aura(access == "aura" and use_aura, false)
 	if not bridge.link.want and not bridge.is_connected_to_brain() and not _connect_when_ready:
@@ -3471,7 +3459,7 @@ func explore_from_setup(minutes: int) -> void:
 
 
 func _with_aura() -> bool:
-	return bool(_meta("use_with_aura", false))
+	return false
 
 
 ## Use with Aura on or off (kept per user and project); a connection open or being made is made again to the right
@@ -3548,9 +3536,6 @@ func install_service() -> void:
 
 ## Try again after a problem: the sign-in going on, else the install or the start.
 func retry_service() -> void:
-	if str(sign_in.get("state", "")) in ["error", "no_installer"]:
-		begin_sign_in()
-		return
 	if service.state == "install_failed":
 		install_service()
 		return
@@ -3597,114 +3582,6 @@ func _tick_service() -> void:
 		_connect_when_ready = true
 
 
-# --- the Aura sign-in (asked of the agent service) -------------------------------------------------------
-
-## Sign in with Aura in the browser: the agent service (installed and started first when needed) is asked to.
-func begin_sign_in() -> void:
-	sign_in = {"state": "preparing"}
-	_sign_in_send = true
-	_sign_in_installed = false
-	sign_in_another = false
-	if _with_aura():
-		_set_use_with_aura(false, false)  # (the sign-in is the user's own agent service's)
-	if service.state in ["stopped", "failed", "install_failed"]:
-		service.reset()
-	if not bridge.is_connected_to_brain() and not bridge.link.want and not _connect_when_ready:
-		_connect()
-	_tick_sign_in()
-	_render_pages()
-
-
-func cancel_sign_in() -> void:
-	if _sign_in_asked():
-		bridge.aura_sign_in_cancel()
-	sign_in = {}
-	_sign_in_send = false
-	sign_in_another = false
-	_render_pages()
-
-
-## Use another account: sign out, then sign in again with Aura's page asked to let the user pick the account (an
-## older agent service ignores that and signs in as before).
-func another_account() -> void:
-	bridge.aura_sign_out()
-	sign_in = {"state": "preparing"}
-	_sign_in_send = true
-	sign_in_another = true
-	_tick_sign_in()
-	_render_pages()
-
-
-## The progress line while the sign-in is prepared (the step the setup's list is at).
-func sign_in_progress() -> String:
-	if service.state == "installing":
-		return "Setting up the agent service…"
-	if bridge.is_connected_to_brain():
-		return "Finish signing in in your browser…"
-	return "Starting the agent service…"
-
-
-## Whether the agent service was asked for the sign-in and hasn't said how it ended (sent and preparing, or waiting).
-func _sign_in_asked() -> bool:
-	var state := str(sign_in.get("state", ""))
-	return state == "waiting" or (state == "preparing" and not _sign_in_send)
-
-
-func _tick_sign_in() -> void:
-	# (asked, then the agent service gone before it answered: shown as before it was asked while it comes back, or why
-	# it can't; once back, the bridge asks it again)
-	var away: bool = _sign_in_asked() and not bridge.is_connected_to_brain()
-	if removed() or (not away and (sign_in.get("state") != "preparing" or not _sign_in_send)):
-		return
-	var before := sign_in.duplicate()
-	if away:
-		sign_in = {"state": "preparing"}  # (its page may have gone with it)
-	if bridge.is_connected_to_brain():
-		if bridge.brain_account:
-			_sign_in_send = not bridge.aura_sign_in(sign_in_another)
-		else:
-			sign_in = {"state": "error", "message": "This agent service can’t sign in to Aura: install it again, then try again."}
-	elif service.state in ["stopped", "failed", "install_failed"]:
-		sign_in = {"state": "error", "message": service.message, "log": service.log_path}
-	elif service.state == "not_installed" and auto_start_allowed:
-		if service.has_installer() and not _sign_in_installed:
-			_sign_in_installed = true
-			install_service()
-		elif not service.has_installer():
-			sign_in = {"state": "no_installer"}
-	elif not bridge.link.want and not _connect_when_ready:
-		_connect()
-	if sign_in != before:
-		_render_pages()
-
-
-func _on_sign_in_frame(frame: Dictionary) -> void:
-	if sign_in.is_empty():
-		return  # (not asked here, or cancelled)
-	_sign_in_send = false
-	match str(frame.get("state", "")):
-		"waiting":
-			sign_in = {"state": "waiting", "url": str(frame.get("url", ""))}
-		"signed_in":
-			# (in the setup: Continue; on the Settings page the account frame that follows shows it)
-			sign_in = {"state": "signed_in", "email": str(frame.get("email", ""))} if onboarding else {}
-		"error":
-			sign_in = sign_in_error(frame)
-	_render_pages()
-
-
-## The words for an aura_sign_in error frame ({} for "cancelled": nothing is shown).
-static func sign_in_error(frame: Dictionary) -> Dictionary:
-	var words := {"denied": "Sign-in was cancelled in the browser.",
-		"timeout": "Nothing came back from the browser in 5 minutes.",
-		"unreachable": "Couldn’t reach Aura. Check your connection and try again."}
-	var reason := str(frame.get("reason", ""))
-	if reason == "cancelled":
-		return {}
-	var message := str(words.get(reason, frame.get("message", "")))
-	return {"state": "error", "reason": reason, "message": message if message != "" else "The sign-in didn’t finish. Try again."}
-
-
 func _on_account() -> void:
 	_run_choices = Model.run_choices_of(bridge.account)
 	_fill_run_models()
@@ -3718,15 +3595,6 @@ func _on_account_action(action: String) -> void:
 	match action:
 		"setup":
 			rerun_setup()
-		"sign_in":
-			begin_sign_in()
-		"cancel_sign_in":
-			cancel_sign_in()
-		"sign_out":
-			if not bridge.aura_sign_out():
-				_render_usage()  # (not connected: Sign out's tooltip says so)
-			else:
-				ask_account()
 		"install":
 			install_service()
 			_render_usage()
@@ -3736,10 +3604,7 @@ func _on_account_action(action: String) -> void:
 
 ## The Settings page's Account corner, from the agent service's account frame, preferences.json and Use with Aura.
 func account_view(prefs: Dictionary) -> Dictionary:
-	var si := sign_in.duplicate()
-	if si.get("state") == "preparing":
-		si.progress = sign_in_progress()
-	var view := SettingsPage.account_view(bridge.account, prefs.get("access"), _with_aura(), _service_line(), si)
+	var view := SettingsPage.account_view(bridge.account, prefs.get("access"), false, _service_line(), {})
 	view.busy = active != null
 	view.connected = bridge.is_connected_to_brain()
 	return view
@@ -3797,10 +3662,7 @@ func remove_from_computer(keep_memory: bool) -> void:
 		return
 	settings_open = false
 	onboarding = false
-	sign_in = {}
-	_sign_in_send = false
 	_connect_when_ready = false
-	bridge.forget_sign_in()
 	bridge.disconnect_from_brain()
 	if not keep_memory:
 		_forget_runs()

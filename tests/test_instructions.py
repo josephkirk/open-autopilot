@@ -92,7 +92,6 @@ def _answers(link):
 @pytest.fixture
 def quiet(monkeypatch):
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
 
 
 def test_the_agent_service_offers_the_call_in_its_welcome():

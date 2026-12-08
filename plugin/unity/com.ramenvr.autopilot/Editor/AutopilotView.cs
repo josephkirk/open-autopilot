@@ -204,7 +204,6 @@ namespace Autopilot.Playtest.Editor
 
         void Tick()
         {
-            DriveSignIn();
             // (removed from this computer: how it went, built again when it changes)
             if (Uninstall.Holds || removedShown) dirty |= Uninstall.Holds != removedShown || RemovedKey() != builtKey;
             else if (ShowsSetup != setupShown) dirty = true;

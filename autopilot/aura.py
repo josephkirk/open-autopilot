@@ -1,43 +1,4 @@
-"""Runs paid through Aura: the brain runs on the user's machine, its model calls go through Aura's relay.
-
-Sign in with Aura (`autopilot serve --aura`, or AUTOPILOT_AURA_URL set to an Aura server: the Aura app sets it for the
-Autopilot it runs) and Autopilot needs no model keys of its own: its runs go through Aura, on the user's Aura plan.
-Each run:
-
-  1. Gets the user's Aura session token: from the plugin's connection ("Authorization: Bearer", as the Aura
-     client's verification relay and a plugin given a token send it), else from the Aura client on this machine
-     (its local GET /api/validateSessionToken, the way the plugins sign in), then from a sign-in on Aura's website
-     (autopilot/aura_login.py: the plugins' Sign in with browser, `autopilot login`, or the browser opened by a run).
-  2. Starts the run with Aura (POST <AUTOPILOT_AURA_URL>/api/autopilot/runs: plan, credits and mode are checked there).
-     A session Aura doesn't take (401) gives way to the next one: the Aura app may be signed in to another Aura server
-     (the production app beside a preview Autopilot). Any other refusal is the run's result, in Aura's words. With no
-     session Aura takes, the user signs in on Aura's website (the browser opens, and the run goes on once signed in),
-     never on the Aura app's own pages (they are the app's, blank in a browser).
-  3. Plays with Jev and the agent's language model pointed at the relay Aura answered with, the run token as their key
-     (TYPESAFE_BASE_URL / TYPESAFE_API_KEY, ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY, for the run only). Aura counts the
-     tokens each call used as it relays it. The agent is Claude Code, on Autopilot's own model, unless the run asked
-     for the model picked in Aura's chat (the start frame's run `model`) and Aura answered with the `agent` that plays
-     it: Claude Code on that Claude model, Codex on an OpenAI one, or OpenCode on an OpenRouter (DeepSeek's, say) or
-     Google one, through Aura's relay for that provider (<PROVIDER>_BASE_URL and the provider's key variables,
-     AUTOPILOT_OPENCODE_PROVIDER, AUTOPILOT_MODEL). For Auto, Aura answers with the model Auto picked in the chat.
-     Without Codex installed (the codex extra), an OpenAI model plays on OpenCode; OpenCode needs Bun, and without it
-     the run plays with Claude Code, on Autopilot's own model.
-     Frames are described (describe_frames, autopilot/vision.py) by the model Aura's answer names in `vision`
-     ({provider, model}: its model selector picks it, and the relay refuses any other for the run), through Aura's
-     relay for that provider with the run token (its <PROVIDER>_BASE_URL and key variables are set for the run like the
-     agent's, and may be another provider than the agent's); without `vision` (an older Aura, a run the Autopilot tab
-     started with no model picked), by Opus 5.5 through Aura's Anthropic relay. A run that goes on on the free
-     allowance (go_on_free) describes with the `vision` of that answer from then on.
-  4. Saves the game's memory to Aura (autopilot/aura_memory.py; what other folders saved is fetched before a run), then
-     finishes the run (POST .../api/autopilot/runs/finish): Aura bills it by those tokens. A run never finished (the
-     editor closed) is billed by Aura once its token expires.
-
-The connection's mode ("X-Autopilot-Mode: aura_verification", sent by the Aura client for its own tools) is passed on,
-so Aura knows where the run came from; it admits and bills every kind of run the same way in either mode.
-
-A brain without it (Autopilot with the user's own model keys) never contacts Aura for its runs: nothing here runs, and
-Aura bills nothing.
-"""
+"""Compatibility helpers retained for local agent selection; Aura authentication is disabled."""
 
 import json
 import os
@@ -79,7 +40,8 @@ def api_url():
 
 
 def enabled():
-    return bool(api_url())
+    # Local decision and coding agents do not use Aura, even with old environment settings.
+    return False
 
 
 _app = False  # this Autopilot is the one the Aura app started (mark_app)
@@ -137,44 +99,13 @@ def client_urls(project_path=None):
 
 
 def client_session(project_path=None, http=requests, timeout=CLIENT_TIMEOUT):
-    """Ask the Aura client on this machine for its session: (the client's URL, its access token). The URL is None
-    when no client answered (in `timeout` seconds a port); the token is None when it answered signed out. Its refresh
-    token stays with it (it rotates: one use each)."""
-    for base in client_urls(project_path):
-        try:
-            r = http.get(f"{base}/api/validateSessionToken", timeout=timeout)
-        except requests.RequestException:
-            continue
-        if r.status_code == 401:
-            return base, None
-        if r.status_code == 200:
-            try:
-                token = (r.json() or {}).get("sessionToken")
-            except ValueError:
-                token = None
-            if token:
-                return base, token
+    """Local runs do not query Aura sessions."""
     return None, None
 
 
 def session_tokens(link, project_path=None, http=requests, server=None):
-    """The Aura sessions to try, in turn, until Aura takes one: the connection's own (only it, when there is one), else
-    the Aura client's, then the one kept from a sign-in on Aura's website (autopilot/aura_login.py, for `server`, else
-    AUTOPILOT_AURA_URL; refreshed when due). Each is asked for only when the one before was refused: the Aura app on
-    this machine may be signed in to another Aura server than this Autopilot's (the production app beside a preview
-    Autopilot), and then the website's is the one Aura takes."""
-    token = getattr(link, "auth_token", None)
-    if token:
-        yield token
-        return
-    app = client_session(project_path, http)[1]
-    if app:
-        yield app
-    from . import aura_login
-
-    token = aura_login.access_token(server or api_url(), http)
-    if token and token != app:
-        yield token
+    """Aura sessions are not used by local runs."""
+    return iter(())
 
 
 def session_token(link, project_path=None, http=requests):
@@ -303,206 +234,3 @@ def playable(agent, say):
             "machine")
         return None
     return agent
-
-
-class Run:
-    """One run through Aura. Use as `with aura.Run(...).start() as run:` around the play: inside, Jev and the agent
-    use Aura's relay; on leaving, the run is finished (and billed) and the model settings are put back."""
-
-    def __init__(self, token, kind, mode=PLAYTEST, project=None, http=None, say=None, project_key=None, trace=None,
-                 model=None, disable_premium_models=False, thinking_level=None, client=None):
-        self.token = token
-        # The MCP client whose own agent works on the run, through `autopilot mcp` (agents/external.py): Aura is told,
-        # so it records the run as that agent's and not as played by a model of Autopilot's; None for any other run
-        self.client = client_of(client)
-        self.project_key = project_key or project  # (which project's memory: the Unreal ProjectID when there is one)
-        # Where in Aura the run was asked for (the start frame's run "trace": the chat thread, tool call and tool), so
-        # Aura files the run's model calls under that chat in its analytics; None for a run the Autopilot tab started
-        self.trace = trace_of(trace)
-        # The model picked in Aura's chat (the start frame's run "model"); None for a run the Autopilot tab started
-        self.model = model_of(model)
-        # Aura's chat's "Disable Premium Models" (the start frame's run "disable_premium_models", sent with its model):
-        # Auto in a chat it has picked nothing for yet then plays the user's free-tier model
-        self.disable_premium_models = disable_premium_models is True and self.model is not None
-        # The thinking level picked in Aura's chat for that model (the start frame's run "thinking_level")
-        self.thinking_level = thinking_level_of(thinking_level) if self.model is not None else None
-        self.agent = None  # the agent and model Aura answered with for it (agent_of), once started
-        self.named = None  # what Aura's answer named, before playable (None: it named none it can play here)
-        self.vision = None  # the model Aura named to describe its frames (vision_of), once started; None: Opus 5.5
-        self._rooted = set()  # the providers whose <PROVIDER>_BASE_URL the run pointed at the relay (_relay_env)
-        self.kind = kind if kind in KINDS else "goal"
-        self.mode = AURA_VERIFICATION if mode == AURA_VERIFICATION else PLAYTEST
-        self.project = project
-        self.http = http or requests.Session()
-        self.say = say or print
-        self.run_id = self.run_token = self.relay = self.finish_url = None
-        self.memory = None  # the project's memory kept with Aura (aura_memory.MemorySync), when Aura offers it
-        # Where the run's shared data goes (autopilot/training.py): Aura answers it only when the user's account
-        # allows sharing (its Privacy setting); None otherwise
-        self.training = None
-        self.memory_folder = None  # the folder it is kept in on this machine (set by whoever plays the run)
-        self._saved = None
-        self.finished = None  # Aura's answer to the finish, once given
-
-    def start(self):
-        """Ask Aura to start the run. Raises Refused (Aura said no, or couldn't be asked)."""
-        if not self.token:
-            raise Refused(401, "Sign in to Aura, then start the run again.", "UNAUTHENTICATED")
-        body = {"kind": self.kind, "mode": self.mode, **({"project": self.project} if self.project else {}),
-                **({"project_key": self.project_key} if self.project_key else {}),
-                **({"trace": self.trace} if self.trace else {}), **({"model": self.model} if self.model else {}),
-                **({"disable_premium_models": True} if self.disable_premium_models else {}),
-                **({"thinking_level": self.thinking_level} if self.thinking_level else {}),
-                **({"client": self.client} if self.client else {})}
-        try:
-            r = self.http.post(f"{api_url()}/api/autopilot/runs", json=body, timeout=START_TIMEOUT,
-                               headers={"Authorization": f"Bearer {self.token}"})
-        except requests.RequestException as e:
-            raise Refused(503, f"Aura couldn't be reached ({type(e).__name__}). Please try again.", "UNAVAILABLE")
-        if r.status_code != 200:
-            message, code = _message(r)
-            raise Refused(r.status_code, message, code)
-        answer = r.json()
-        self.run_id, self.run_token = answer["run_id"], answer["token"]
-        self.relay, self.finish_url = answer["relay"], answer["finish"]
-        self.training = answer.get("training") or None
-        self.vision = vision_of(answer.get("vision"), self.relay)
-        if answer.get("memory"):
-            from .aura_memory import MemorySync
-
-            self.memory = MemorySync(answer["memory"], self.run_token, say=self.say)
-        try:
-            self.named = agent_of(answer.get("agent"), self.relay)
-            self.agent = playable(self.named, self.say)
-        except Refused:
-            self.finish()  # (nothing was played: Aura has nothing to bill)
-            raise
-        return self
-
-    @property
-    def agent_name(self):
-        """The agent that plays the run (agents.select)."""
-        return self.agent["name"] if self.agent else AGENT
-
-    def restore_memory(self, folder):
-        """Keep the project's memory in `folder` from now on, first bringing in what other folders saved."""
-        self.memory_folder = folder
-        if self.memory:
-            self.memory.restore(folder)
-
-    def __enter__(self):
-        self._saved = {k: os.environ.get(k) for k in RUN_ENV}
-        for k in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN"):
-            os.environ.pop(k, None)  # (else a client may prefer the user's own sign-in to the run's key)
-        os.environ.update({"TYPESAFE_BASE_URL": self.relay["typesafe"], "ANTHROPIC_BASE_URL": self.relay["anthropic"]})
-        self._rooted = {"anthropic"}
-        self._agent_env()
-        return self
-
-    def _agent_env(self):
-        """The run's key for Jev and Claude, the agent's model, its API root and key, and the frame describer's API
-        root and key (each API root is set once, the first time the run needs it: a proxy may stand in for it since)."""
-        os.environ.update({"TYPESAFE_API_KEY": self.run_token, "ANTHROPIC_API_KEY": self.run_token})
-        if self.agent:  # (the model picked in Aura's chat; else Autopilot's own, as AUTOPILOT_MODEL says)
-            os.environ["AUTOPILOT_MODEL"] = self.agent["model"]
-            # (Aura naming none: the user's own, also when the free part of a run plays another model than the first)
-            effort = self.agent.get("effort") or (self._saved or {}).get("AUTOPILOT_EFFORT")
-            if effort:
-                os.environ["AUTOPILOT_EFFORT"] = effort
-            else:
-                os.environ.pop("AUTOPILOT_EFFORT", None)
-            if self.agent["name"] == "opencode":
-                from .agents.opencode import PROVIDER_KEYS
-
-                provider = self.agent["provider"]
-                os.environ["AUTOPILOT_OPENCODE_PROVIDER"] = provider
-                self._relay_env(provider, PROVIDER_KEYS.get(provider, (f"{provider.upper()}_API_KEY",)))
-            elif self.agent["name"] == "codex":  # (agents/codex.py: its key and API root, OpenAI's)
-                self._relay_env("openai", ("OPENAI_API_KEY", "CODEX_API_KEY"))
-        if self.vision and self.vision["provider"] != "anthropic":  # (Anthropic's root and key: set above)
-            # (describe_frames reads the key variables vision.ROUTES names for its provider: all the run's token)
-            from .vision import ROUTES
-
-            self._relay_env(self.vision["provider"], ROUTES[self.vision["provider"]][2])
-
-    def _relay_env(self, provider, keys):
-        """provider's API root at Aura's relay (once a run) and each of its key variables the run's token."""
-        if provider not in self._rooted:
-            os.environ[f"{provider.upper()}_BASE_URL"] = self.relay[provider]
-            self._rooted.add(provider)
-        os.environ.update(dict.fromkeys(keys, self.run_token))
-
-    def go_on_free(self):
-        """Inside the run, once its agent stopped without a report: ask Aura whether the run goes on on the team's free
-        allowance (POST /api/autopilot/runs/free: Aura says yes only when the run's premium credits stopped it). Yes:
-        the run's key is its free part's, its agent the one Aura names (Auto's free-tier model, required) and its
-        frame describer the answer's `vision` (None: Opus 5.5), set for the agents from now on, and True. No: None
-        when Aura said nothing for it (not stopped by its credits, an Aura without the route, not reachable); raises
-        Refused when the team has no free allowance left either (NO_CREDITS, in Aura's words), or the agent can't play
-        here (AGENT_UNAVAILABLE)."""
-        if not self.run_token or self.relay is None:
-            return None
-        try:
-            r = self.http.post(f"{api_url()}/api/autopilot/runs/free", timeout=START_TIMEOUT,
-                               headers={"Authorization": f"Bearer {self.run_token}"})
-        except requests.RequestException:
-            return None
-        if r.status_code == 402:
-            message, code = _message(r)
-            raise Refused(402, message, code or "NO_CREDITS")
-        if r.status_code != 200:
-            return None
-        try:
-            answer = r.json()
-            token = answer["token"]
-        except (ValueError, KeyError, TypeError):
-            return None
-        agent = agent_of(answer.get("agent"), self.relay)
-        if not isinstance(token, str) or not token or agent is None:
-            return None
-        self.agent = playable(agent, self.say)  # (required: raises Refused when it can't play here)
-        self.vision = vision_of(answer.get("vision"), self.relay)  # (the free part's: its frames are described so)
-        self.run_token = token
-        self._agent_env()
-        return True
-
-    def __exit__(self, *exc):
-        for k, v in (self._saved or {}).items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
-        if self.memory and self.memory_folder:
-            self.memory.save(self.memory_folder)  # (before the finish: the run's token still opens the memory)
-        self.finish()
-        return False
-
-    def finish(self):
-        """Tell Aura the run has ended, so it bills it now (retried a few times; Aura bills it later otherwise)."""
-        if not self.finish_url or self.finished is not None:
-            return self.finished
-        for attempt in range(FINISH_TRIES):
-            try:
-                r = self.http.post(self.finish_url, timeout=START_TIMEOUT,
-                                   headers={"Authorization": f"Bearer {self.run_token}"})
-                if r.status_code < 500:  # (202: ended, and Aura bills it later by itself)
-                    try:
-                        self.finished = r.json()
-                    except ValueError:
-                        self.finished = {"status": r.status_code}
-                    print(f"Aura finished run {self.run_id}: {json.dumps(self.finished)}")
-                    return self.finished
-                print(f"Aura couldn't finish run {self.run_id} (HTTP {r.status_code}); retrying")
-            except requests.RequestException as e:
-                print(f"Couldn't tell Aura run {self.run_id} finished ({e}); retrying")
-            time.sleep(2 * (attempt + 1))
-        print(f"Aura bills run {self.run_id} when its token expires")
-        self.finished = {}
-        return self.finished
-
-
-def refusal_words(e):
-    """What the user reads when Aura refused a run."""
-    if e.status == 401:
-        return "Sign in to Aura, then start the run again."
-    return e.message

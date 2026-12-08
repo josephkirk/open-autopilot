@@ -319,7 +319,6 @@ def test_the_serve_loop_sends_the_feed_again_to_a_plugin_that_asks(monkeypatch):
     monkeypatch.setattr(cli, "run_prompt", fake_run)
     monkeypatch.setattr(cli, "send_memory_state", lambda *a, **k: None)
     monkeypatch.setattr(cli.account, "send_state", lambda *a, **k: None)
-    monkeypatch.setattr(cli.account, "SignIn", lambda link: None)
     hellos = iter([{"type": "hello", "project": "Farm", "activity_since": 1},
                    {"type": "hello", "project": "Farm", "activity_since": 0},
                    {"type": "hello", "project": "Farm"}])  # (a plugin that doesn't ask gets nothing again)

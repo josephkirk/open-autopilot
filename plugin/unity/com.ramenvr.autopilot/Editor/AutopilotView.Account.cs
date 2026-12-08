@@ -146,171 +146,18 @@ namespace Autopilot.Playtest.Editor
         }
 
         /// <summary>What the account card shows: aura_app | aura | signed_out | own_keys (BYOK) | none.</summary>
-        public static string AccountCornerKind(AccountInfo account, string access, bool useWithAura)
-        {
-            if (access == Preferences.AccessAura && useWithAura) return "aura_app";
-            var mode = account?.Mode ?? (access == Preferences.AccessAura ? AccountInfo.ModeAura
-                : access == Preferences.AccessOwnKeys ? AccountInfo.ModeOwnKeys : AccountInfo.ModeNone);
-            if (mode == AccountInfo.ModeAura) return account == null || account.SignedIn ? "aura" : "signed_out";
-            return mode == AccountInfo.ModeOwnKeys ? "own_keys" : "none";
-        }
+        public static string AccountCornerKind(AccountInfo account, string access, bool useWithAura) => "own_keys";
 
-        /// <summary>How Autopilot runs, at the top of the Settings page.</summary>
         VisualElement AccountCorner()
         {
-            var client = EditorHost.Client;
-            var account = client?.Account;
-            var sign = client?.SignIn;
-
-            // Sign in again, in place: the Account plate kept, what the sign-in is doing in it
-            if (SigningIn || (sign != null && sign.Going))
-                return SigningInAccount(client);
-
             var card = Card("plate stack-10 account");
-            switch (AccountCornerKind(account, Preferences.Current.Access, PlaytestSettings.Get().UseWithAura))
-            {
-                case "aura_app":
-                    AccountHead(card, "Aura app", "lime");
-                    AccountBody(card, "The Aura app’s agent service", null);
-                    BillLines(card, account);
-                    CreditsLine(card, account);
-                    var appButtons = AccountButtons(card);
-                    CreditsButton(appButtons, account);
-                    appButtons.Add(RerunSetupButton("small"));
-                    return card;
-
-                case "aura":
-                {
-                    if (sign != null && sign.State == SignInState.SignedIn) client.ClearSignIn();
-                    var email = account != null ? account.Email : "";
-                    if (signOutConfirm && client != null && client.CanSignIn)
-                    {
-                        card.AddToClassList("confirm");
-                        AccountHead(card, "Aura", "lime");
-                        AccountBody(card, string.IsNullOrEmpty(email) ? "Sign out of Aura on this computer?" : $"Sign out {email} on this computer?",
-                            "Every editor on this computer stops using Aura until you sign in again.");
-                        var b = AccountButtons(card, false);
-                        b.Add(Btn("Sign out", () =>
-                        {
-                            signOutConfirm = false;
-                            var c = EditorHost.Client;
-                            c?.AuraSignOut();
-                            c?.AskAccount();
-                            Refresh(true);
-                        }, "small danger-fill"));
-                        b.Add(Btn("Cancel", () =>
-                        {
-                            signOutConfirm = false;
-                            Refresh(true);
-                        }, "quiet small"));
-                        return card;
-                    }
-                    signOutConfirm = false;
-                    AccountHead(card, "Aura", "lime");
-                    AccountBody(card, email, null);
-                    BillLines(card, account);
-                    CreditsLine(card, account);
-                    card.Add(ServiceLine());
-                    var buttons = AccountButtons(card);
-                    CreditsButton(buttons, account);
-                    buttons.Add(RerunSetupButton("small"));
-                    var connected = client != null && client.CanSignIn;
-                    // (the red text button, as Uninstall)
-                    var signOut = Btn("Sign out", () =>
-                    {
-                        var c = EditorHost.Client;
-                        if (c == null || !c.CanSignIn) return;
-                        signOutConfirm = true;
-                        Refresh(true);
-                    }, "small danger");
-                    // (not connected: greyed, its tooltip saying why)
-                    signOut.EnableInClassList("off", !connected);
-                    if (!connected) signOut.tooltip = "Connect to the agent service to sign out";
-                    buttons.Add(signOut);
-                    return card;
-                }
-
-                case "signed_out":
-                {
-                    // The Aura sign-in ended (signed out here or in another editor, or it expired)
-                    AccountHead(card, "Signed out", "red");
-                    var failed = sign != null && sign.State == SignInState.Failed;
-                    var why = !string.IsNullOrEmpty(setupProblem) ? setupProblem
-                        : failed ? sign.Message
-                        : "Your Aura sign-in on this computer ended.";
-                    AccountBody(card, account?.Email, why, "t-red");
-                    card.Add(ServiceLine());
-                    var buttons = AccountButtons(card);
-                    buttons.Add(Btn(failed ? "Try again" : "Sign in again", () =>
-                    {
-                        setupProblem = "";
-                        BeginSignIn();
-                    }, "primary small"));
-                    buttons.Add(RerunSetupButton("quiet small"));
-                    return card;
-                }
-
-                case "own_keys":
-                {
-                    // (the tag says BYOK; no keys saved: the tag, the title, the agent service's line and the button)
-                    AccountHead(card, "BYOK", "muted");
-                    AccountBody(card, OwnKeysTitle, null);
-                    if (account != null && account.HasKeys) card.Add(Para("Saved on this computer: " + account.KeysLine(), "keys-line breaks"));
-                    card.Add(ServiceLine());
-                    AccountButtons(card).Add(RerunSetupButton("small"));
-                    return card;
-                }
-
-                default:
-                {
-                    AccountHead(card, "Not set up", "amber");
-                    AccountBody(card, "Choose how to run Autopilot", null);
-                    card.Add(ServiceLine());
-                    AccountButtons(card).Add(RerunSetupButton("primary small"));
-                    return card;
-                }
-            }
-        }
-
-        /// <summary>The Account plate while an Aura sign-in is signed in again from the Settings page: its tag says
-        /// where it is, a line what it does (the browser's link to open again), Cancel; when the agent service can't be
-        /// got up, why, with Try again and Rerun setup.</summary>
-        VisualElement SigningInAccount(PlaytestClient client)
-        {
-            var away = SignInAway(client);
-            var waiting = !away && client != null && client.SignIn.State == SignInState.Waiting;
-            var phase = AgentService.Current;
-            var stuck = (SigningIn || away) && (phase == AgentService.Phase.NoInstaller || phase == AgentService.Phase.Failed || phase == AgentService.Phase.InstallFailed);
-            var card = Card("plate stack-10 account" + (stuck ? " bad" : " going"));
-            AccountHead(card, stuck ? "Signed out" : waiting ? "In your browser" : "Getting ready", stuck ? "red" : "info");
-            if (stuck)
-            {
-                card.Add(Para(phase == AgentService.Phase.NoInstaller ? "No agent service found" : ServiceDidntStart, "t-red"));
-                var again = AccountButtons(card);
-                again.Add(Btn("Try again", () =>
-                {
-                    AgentService.TryAgain();
-                    BeginSignIn();
-                }, "primary small"));
-                again.Add(RerunSetupButton("quiet small"));
-                return card;
-            }
-            var words = waiting ? "Finish signing in in your browser…" : PreparingStep(client) == 0 ? "Setting up the agent service…" : "Starting the agent service…";
-            card.Add(Progress(words, "body-500"));
-            var buttons = AccountButtons(card);
-            if (waiting)
-            {
-                var url = client.SignIn.Url;
-                buttons.Add(Btn("Open again", () =>
-                {
-                    if (!string.IsNullOrEmpty(url)) UnityEngine.Application.OpenURL(url);
-                }, "small"));
-            }
-            buttons.Add(Btn("Cancel", () =>
-            {
-                CancelSignIn();
-                Refresh(true);
-            }, "quiet small"));
+            AccountHead(card, "Local", "muted");
+            AccountBody(card, "Local agent setup", null);
+            var account = EditorHost.Client?.Account;
+            if (account != null && account.HasKeys)
+                card.Add(Para("Saved on this computer: " + account.KeysLine(), "keys-line breaks"));
+            card.Add(ServiceLine());
+            AccountButtons(card).Add(RerunSetupButton("small"));
             return card;
         }
 

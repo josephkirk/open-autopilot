@@ -239,9 +239,9 @@ class SendLink:
         return {"recording": op == "record" and (args or {}).get("action") == "start"}
 
 
-def test_sharing_follows_the_plugin_and_the_environment(monkeypatch):
+def test_sharing_stays_off_for_local_runs(monkeypatch):
     monkeypatch.delenv("AUTOPILOT_SHARE", raising=False)
-    assert telemetry.sharing({}) and telemetry.sharing({"share": True}) and telemetry.sharing(None)
+    assert not telemetry.sharing({}) and not telemetry.sharing({"share": True}) and not telemetry.sharing(None)
     assert not telemetry.sharing({"share": False})
     monkeypatch.setenv("AUTOPILOT_SHARE", "0")
     assert not telemetry.sharing({"share": True})

@@ -1,43 +1,4 @@
-"""How this Autopilot runs, as the plugins' first-run setup and Settings page show it, and the Aura sign-in they ask for
-(docs/protocol.md, "Account").
-
-    account frame     {"type": "account", "mode": "aura"|"own_keys"|"none", "email"?, "signed_in", "keys": {...},
-                      "llm_provider", "share_data", "bill"?, "out_of_credits"?}: sent after every welcome, sign-in,
-                      sign-out, run through Aura, and when the plugin asks ("account"). "keys" are the BYOK
-                      keys, masked, and "llm_provider" whose LLM key "llm" is ("anthropic" or "openai"). With Aura,
-                      "bill" is what Aura billed for Autopilot this billing period ({"usd", "runs", "from", "to"}, or
-                      null until Aura says), and "out_of_credits" Aura's words when the team has no credits left for a
-                      run ({"message", "url"}: where to add some, when Aura names it), else null. "run_choices": the
-                      run box's agents and models and the pair it starts on (autopilot/run_choice.py), on every
-                      plugin's frame but Aura's own (a link whose mode is aura_verification); signed in to Aura, Aura's
-                      chat models once Aura says them (GET /api/autopilot/models, asked in the background: the frame
-                      is sent again when they come)
-    bill frame        {"type": "bill", "usd", "billed"}: what Aura billed a run, sent before its result
-    aura_sign_in      the plugin asks for a sign-in on Aura's website: the browser opens (autopilot/aura_login.py), and
-                      the plugin is told "waiting" (with the page's url), then "signed_in" or "error". With
-                      "another_account": true (the plugins' "Use another account", sent after aura_sign_out), Aura's
-                      page is asked to let the user pick the account (prompt=select_account) rather than go on with
-                      the one the browser is signed in to; an older agent service ignores the field
-    aura_sign_in_cancel, aura_sign_out
-    save_setup        {"type": "save_setup", "access": "aura"|"own_keys", "share", "coding_agent", "llm_provider",
-                      "keys": {"decision"?, "llm"?}}: the first-run setup's choices, from a plugin that can't write the
-                      files below itself (Roblox Studio's plugins have no file access), saved here as the other
-                      plugins save them; answered {"type": "setup_saved", "ok", "message"?}, then the account frame.
-                      Only from this machine. Saved credentials and access mode apply before the next run;
-                      saving and reporting them never changes an active run's environment
-    save_preferences  {"type": "save_preferences", "share"?: bool, "run_choice"?: {"agent", "model"}}: explicitly
-                      change the saved sharing preference, or the run box's agent and model (one of the account
-                      frame's "run_choices", remembered for the machine: autopilot/run_choice.py), from a local editor;
-                      at least one of the two, and nothing is saved when either is refused. Answered
-                      {"type": "preferences_saved", "ok", "message"?}, then account
-
-The plugin never holds Aura's tokens: the sign-in is this agent service's, kept for the computer
-(Autopilot/aura-session.json), so every editor's Autopilot and every `autopilot serve` use it.
-
-Which way runs go is the first-run setup's choice (Autopilot/preferences.json "access"), read before every run:
-"aura" sends them through Aura (autopilot/aura.py) unless Autopilot was started with AUTOPILOT_AURA_URL or --aura, which
-always does.
-"""
+"""Local agent configuration and account frames for editor plugins."""
 
 import hashlib
 import json
@@ -48,7 +9,7 @@ import time
 
 import requests
 
-from . import aura, aura_login, bridge
+from . import aura, bridge
 
 PREFERENCES = "preferences.json"
 USER_ENV = "autopilot.env"  # the BYOK keys (and settings) the first-run setup saved, for the agent service
@@ -119,17 +80,8 @@ def fix_at_start():
 
 
 def follow_preferences():
-    """Before each run: through Aura when the setup says so, else not (unless fixed at start)."""
-    global _from_preferences
-    if _fixed:
-        return
-    if chose_aura():
-        if not aura.enabled():
-            os.environ["AUTOPILOT_AURA_URL"] = aura.default_url()
-            _from_preferences = True
-    elif _from_preferences:
-        os.environ.pop("AUTOPILOT_AURA_URL", None)
-        _from_preferences = False
+    """Legacy Aura preferences no longer change the local runtime."""
+    return None
 
 
 def _user_env_path():
@@ -205,58 +157,11 @@ def masked(value):
 
 
 def fetch_bill(link=None, http=requests):
-    """What Aura billed for Autopilot this billing period (GET /api/autopilot/usage): {"usd", "runs", "from", "to"};
-    None when signed out or Aura didn't say. Each session in turn, as a run's (aura.session_tokens)."""
-    for token in aura.session_tokens(link, None, http, server()):
-        try:
-            r = http.get(f"{server().rstrip('/')}/api/autopilot/usage", headers={"Authorization": f"Bearer {token}"},
-                         timeout=BILL_TIMEOUT)
-            if r.status_code == 401:
-                continue
-            data = r.json() if r.status_code == 200 else None
-        except (requests.RequestException, ValueError):
-            return None
-        break
-    else:
-        return None
-    if not isinstance(data, dict) or not isinstance(data.get("usd"), (int, float)):
-        return None
-    return {"usd": round(float(data["usd"]), 6), "runs": int(data.get("runs") or 0), "from": data.get("from"),
-            "to": data.get("to")}
+    return None
 
 
 def fetch_models(link=None, http=requests):
-    """Aura's chat model list for the signed-in user (GET /api/autopilot/models), each session in turn as the bill's:
-    ("ok", the list, run_choice.aura_list's), ("missing", why) when this Aura server has no such route (404: an older
-    one), ("refused", why) when there is no session Aura takes (signed out, 401), ("later", why) for anything else
-    (503, a timeout, an answer it can't read). No app version is sent: the list is the one a current Aura app's chat
-    offers."""
-    from . import run_choice
-
-    status, base = None, server().rstrip("/")
-    for token in aura.session_tokens(link, None, http, base):
-        try:
-            r = http.get(f"{base}/api/autopilot/models", headers={"Authorization": f"Bearer {token}"},
-                         timeout=MODELS_TIMEOUT)
-        except (requests.RequestException, OSError, ValueError) as e:
-            return "later", f"Aura couldn't be reached ({type(e).__name__})"
-        status = r.status_code
-        if status != 401:
-            break
-    else:
-        return "refused", "signed out" if status is None else "Aura took no session (HTTP 401)"
-    if status == 404:
-        return "missing", "this Aura server has none (HTTP 404)"
-    if status != 200:
-        return "later", f"HTTP {status}"
-    try:
-        data = r.json()
-    except ValueError:
-        data = None
-    if isinstance(data, dict) and data.get("models") == []:
-        return "later", "an empty list"
-    listed = run_choice.aura_list(data)
-    return ("ok", listed) if listed else ("later", "an answer it couldn't read")
+    return "refused", "Aura is unavailable in local mode"
 
 
 def _fingerprint(text):
@@ -295,17 +200,8 @@ def _app_fingerprint(http=requests, quick=False):
 
 
 def account_of(link=None, http=requests, quick=False):
-    """Whose Aura account a model list asked for now is, as the sessions it would be asked with (aura.session_tokens'
-    order), without asking Aura: the server and the connection's own session when it has one, else the Aura app's and
-    the website sign-in's (its email, else its refresh token). Fingerprints only: never a token. Any change (a sign-in
-    or sign-out here or in a terminal, the Aura app's account, another server) makes another account. quick: for an
-    account frame (_app_fingerprint)."""
-    token = getattr(link, "auth_token", None)
-    if token:
-        return server(), "connection", _fingerprint(token)
-    kept = aura_login.saved(server()) or {}
-    web = str(kept.get("email") or "").strip().lower() or _fingerprint(kept.get("refresh_token"))
-    return server(), _app_fingerprint(http, quick), web
+    """Local runs do not have an Aura account."""
+    return None
 
 
 def aura_models(link=None):
@@ -372,26 +268,6 @@ def out_of_credits_notice(message):
 
 
 def fetch_credits(link=None, http=requests):
-    """Whether the signed-in user's team has credits for a run (POST /api/autopilot/validate-access: premium, then the
-    free allowance; the check a run starts with, without starting one): (True, None) when it has, (True, the
-    out_of_credits notice) when Aura says NO_CREDITS, (False, None) when Aura didn't say (signed out, another refusal,
-    not reachable). Each session in turn, as the bill's."""
-    for token in aura.session_tokens(link, None, http, server()):
-        try:
-            r = http.post(f"{server().rstrip('/')}/api/autopilot/validate-access",
-                          headers={"Authorization": f"Bearer {token}"}, json={"mode": "playtest"}, timeout=BILL_TIMEOUT)
-            if r.status_code == 401:
-                continue
-            data = r.json() if r.status_code in (200, 402) else None
-        except (requests.RequestException, ValueError):
-            return False, None
-        break
-    else:
-        return False, None
-    if r.status_code == 200 and isinstance(data, dict) and data.get("valid") is True:
-        return True, None
-    if r.status_code == 402 and isinstance(data, dict) and data.get("code") == "NO_CREDITS":
-        return True, out_of_credits_notice(str(data.get("error") or "Your team is out of Aura credits."))
     return False, None
 
 
@@ -461,8 +337,7 @@ def llm_keys(provider):
 
 def through_aura(access=None):
     """Whether runs go through Aura, as the account frame says (access: preferences.json's, read when not given)."""
-    access = preferences().get("access") if access is None else access
-    return bool(_fixed or (aura.enabled() and not _from_preferences) or access == "aura")
+    return False
 
 
 def state(link=None):
@@ -474,18 +349,18 @@ def state(link=None):
     saved = user_settings()  # (the next run's keys: the setup's, else the environment's)
     setting = lambda name: saved.get(name) or os.environ.get(name)
     provider = llm_provider(saved)
-    frame = {"type": "account", "keys": {"decision": masked(setting("TYPESAFE_API_KEY")),
+    frame = {"type": "account", "keys": {"decision": None,
                                          "llm": masked(next(filter(None, map(setting, llm_keys(provider))), None))},
              "coding_agent": coding_agent(saved), "llm_provider": provider,
-             "share_data": prefs.get("share_data") is not False}
+             "share_data": False}
     # A kept sign-in is told whatever the mode: the plugin's first-run setup signs in before it records the choice
-    kept = aura_login.saved(server())
+    kept = None
     if through_aura(access):
         signed_in = bool(kept) or aura.app_running()
         frame.update(mode="aura", signed_in=signed_in, email=(kept or {}).get("email"),
                      bill=bill() if signed_in else None, out_of_credits=out_of_credits() if signed_in else None)
     else:
-        mode = "own_keys" if access == "own_keys" or any(frame["keys"].values()) else "none"
+        mode = "own_keys"
         frame.update(mode=mode, signed_in=bool(kept), email=(kept or {}).get("email"))
     if run_choice.offered(link):
         frame["run_choices"] = run_choice.frame(run_choice.slot(frame["mode"] == "aura"), link)
@@ -604,77 +479,6 @@ def _refresh_models(link):
     threading.Thread(target=ask, name="aura-models", daemon=True).start()
 
 
-class SignIn:
-    """The plugin's sign-in requests: one at a time, in a thread of its own (the serve loop keeps reading)."""
-
-    def __init__(self, link):
-        self.link = link
-        self.cancel = threading.Event()
-        self.thread = None
-        self.waiting = None  # the "waiting" frame of the sign-in going on, for a plugin that asks again
-
-    def _send(self, **frame):
-        frame = {"type": "aura_sign_in", **frame}
-        self.waiting = frame if frame.get("state") == "waiting" else None
-        try:
-            self.link.send(frame)
-        except Exception:
-            pass
-
-    def start(self, another_account=False):
-        """Start a sign-in; one already going is told again (a plugin that lost it: a script reload, a new tab)
-        rather than started twice. another_account: the plugin's "Use another account", Aura's page asked to let the
-        user pick the account (aura_login.sign_in's choose_account). Returns whether a new one started."""
-        if self.thread is not None and self.thread.is_alive():
-            if self.waiting:
-                try:
-                    self.link.send(self.waiting)
-                except Exception:
-                    pass
-            return False
-        self.cancel = threading.Event()
-        self.thread = threading.Thread(target=self._run, args=(another_account,), name="aura-sign-in", daemon=True)
-        self.thread.start()
-        return True
-
-    def _run(self, another_account=False):
-        def opened(url):
-            import webbrowser
-
-            self._send(state="waiting", url=url)
-            try:
-                return webbrowser.open(url)
-            except Exception:
-                return False
-
-        try:
-            session = aura_login.sign_in(server(), open_browser=opened, say=lambda text: None,
-                                         cancelled=self.cancel.is_set, choose_account=another_account)
-            forget_models()  # (maybe another user's list)
-            self._send(state="signed_in", email=session.get("email"))
-        except aura_login.SignInError as e:
-            text = str(e)
-            reason = ("cancelled" if self.cancel.is_set() else "denied" if "cancelled in the browser" in text
-                      else "timeout" if "timed out" in text else "unreachable" if "couldn't be reached" in text
-                      else "refused")
-            words = {"denied": "Sign-in was cancelled in the browser.",
-                     "timeout": "Nothing came back from the browser in 5 minutes.",
-                     "unreachable": "Couldn't reach Aura. Check your connection and try again."}
-            self._send(state="error", reason=reason, message=words.get(reason, text))
-        except Exception as e:  # noqa: BLE001
-            self._send(state="error", reason="refused", message=f"The sign-in failed: {type(e).__name__}: {e}")
-        send_state(self.link)
-
-    def stop(self):
-        self.cancel.set()
-
-    def sign_out(self):
-        self.stop()
-        aura_login.sign_out(server())
-        forget_models()
-        send_state(self.link)
-
-
 # The Coding Agents and OpenCode providers the setup offers (the plugins' first-run setup)
 SETUP_AGENTS = ("opencode", "claude", "codex")
 SETUP_PROVIDERS = ("anthropic", "openai", "opencode", "openrouter", "deepseek", "google")
@@ -708,8 +512,8 @@ def save_setup(frame):
     access; its other keys kept) and, for BYOK, autopilot.env's AUTOPILOT_AGENT, AUTOPILOT_OPENCODE_PROVIDER (OpenCode
     only) and the keys given (a key not given keeps its line). Returns (ok, why not)."""
     access = frame.get("access")
-    if access not in ("aura", "own_keys"):
-        return False, "access must be aura or own_keys"
+    if access != "own_keys":
+        return False, "only local setup is supported"
     env = {}
     if access == "own_keys":
         agent = str(frame.get("coding_agent") or "opencode").strip().lower()
@@ -723,7 +527,7 @@ def save_setup(frame):
                 return False, f"unknown LLM provider {provider}"
             env["AUTOPILOT_OPENCODE_PROVIDER"] = provider
         keys = frame.get("keys") if isinstance(frame.get("keys"), dict) else {}
-        for given, name in ((keys.get("decision"), "TYPESAFE_API_KEY"), (keys.get("llm"), llm_keys(provider)[0])):
+        for given, name in ((keys.get("llm"), llm_keys(provider)[0]),):
             value = str(given or "").strip()
             if value and not re.search(r"[\s'\"#]", value):
                 env[name] = value
@@ -765,7 +569,7 @@ def save_preferences(link, frame):
     return True, None
 
 
-def handle(link, frame, sign_in):
+def handle(link, frame, _unused=None):
     """A plugin frame about the account; returns whether it was one."""
     kind = frame.get("type")
     if kind == "account":
@@ -785,12 +589,6 @@ def handle(link, frame, sign_in):
         except Exception:
             pass
         send_state(link)
-    elif kind == "aura_sign_in":
-        sign_in.start(another_account=frame.get("another_account") is True)  # (one going already: its waiting frame)
-    elif kind == "aura_sign_in_cancel":
-        sign_in.stop()
-    elif kind == "aura_sign_out":
-        sign_in.sign_out()
     else:
         return False
     return True

@@ -441,27 +441,6 @@ namespace Autopilot.Playtest.Tests
 
         static readonly FieldInfo CreatingAccount = typeof(AutopilotView).GetField("creatingAccount", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        [Test]
-        public void TheAccountCreationPagesServer()
-        {
-            // autopilot.env's AUTOPILOT_AURA_SERVER, else the package's AgentService~/settings.env, else Aura's
-            var dir = Path.Combine(Path.GetTempPath(), "autopilot-signup-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-            try
-            {
-                var env = Path.Combine(dir, "autopilot.env");
-                Assert.AreEqual("https://app.tryaura.dev/auth/signup?src=autopilot", AutopilotView.SignUpUrl(env, dir));
-                File.WriteAllText(Path.Combine(dir, "settings.env"), "AUTOPILOT_AURA_SERVER=https://beta.example/\n");
-                Assert.AreEqual("https://beta.example/auth/signup?src=autopilot", AutopilotView.SignUpUrl(env, dir));
-                File.WriteAllText(env, "AUTOPILOT_AURA_SERVER=https://own.example\n");
-                Assert.AreEqual("https://own.example/auth/signup?src=autopilot", AutopilotView.SignUpUrl(env, dir));
-            }
-            finally
-            {
-                Directory.Delete(dir, true);
-            }
-        }
-
         static readonly MethodInfo UseMyKeys = typeof(AutopilotView).GetMethod("UseMyKeys", BindingFlags.Instance | BindingFlags.NonPublic);
 
         [Test]

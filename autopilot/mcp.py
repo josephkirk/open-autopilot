@@ -150,14 +150,12 @@ def run_trace():
 
 
 def control_urls():
-    """The running agent services' control addresses, the newest first (brain.json: the editor's; aura-brain.json: the
-    Aura app's brain, which may run beside it with no editor connected), or ([], why). With AUTOPILOT_MCP_BRAIN, the
-    service that file names and no other."""
-    from . import aura, bridge
+    """The local agent service's control address, or ([], why)."""
+    from . import bridge
 
     pinned = pinned_brain()
     found = []
-    for path in ([pinned] if pinned else [bridge.brain_file(name) for name in (bridge.BRAIN_FILE, aura.BRAIN_FILE)]):
+    for path in ([pinned] if pinned else [bridge.brain_file()]):
         try:
             with open(path, encoding="utf-8") as f:
                 info = json.load(f)
