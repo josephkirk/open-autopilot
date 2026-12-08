@@ -1,18 +1,12 @@
-# Aura Autopilot
-
-> By the developers of Aura, [www.tryaura.dev](https://www.tryaura.dev/)
-
-![Aura by Ramen](./assets/aura-logo.png)
+# Open Autopilot
 
 Autopilot is a continually learning real-time general playtesting system. Autopilot learns your game, explores your levels, and improves its gameplay run after run.
 
-Docs: https://www.tryaura.dev/documentation/autopilot
-
-Official Discord: https://discord.gg/tryaura
+This project is a fork of [ramenvr/autopilot](https://github.com/ramenvr/autopilot). It replaces the hosted decision model with [Imajev](https://github.com/mohit67890/imajev) running locally, and supports local Codex and Claude Code agent sessions.
 
 ## Local setup
 
-This checkout uses the locally hosted Imajev decision model. It does not require an Aura account or a TypeSafe key. The original downloadable releases are separate builds; use this checkout to pick up these changes.
+This checkout uses the locally hosted Imajev decision model and does not require a hosted decision-model account or API key. The original downloadable releases are separate builds; use this checkout to pick up these changes.
 
 1. Install Python 3.12 and `uv`, then run `uv venv --python 3.12` and `uv pip install --python .venv/Scripts/python.exe -e '.[dev,codex]'` from this folder on Windows.
 2. Follow [the local Imajev setup](docs/local-imajev.md) to download the model from Hugging Face and start its server on port 18765.
