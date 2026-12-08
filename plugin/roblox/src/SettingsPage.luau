@@ -1,8 +1,7 @@
 --!strict
 -- The dock's Settings page (as Godot's ui/settings_page.gd): its header (Settings, Back to runs), then at most 640 px
--- wide: the Account plate (how runs go: Aura, BYOK, signed out or not set up, from the agent service's account frame;
--- with Aura, what Autopilot billed this period and Aura's words when the team is out of credits; the agent service's
--- line; Rerun setup, Sign out, Sign in again), this place's runs and their bills, Share runs to improve Autopilot, Bug
+-- wide: the Account plate (the local agent: the keys saved on this computer, the agent service's line, Rerun setup),
+-- this place's runs and their bills, Run data (kept on this computer), Bug
 -- detectors, the Research agent, the Design brief, Instructions for Autopilot, Show Policy Log, and Autopilot in Claude
 -- Code & Codex (the commands that set it up).
 -- Uninstall isn't here: a Roblox plugin can't run programs, and the agent service takes no such request.
@@ -15,8 +14,6 @@ local C = T.C
 local SettingsPage = {}
 
 local MAX_WIDTH = 640
-local SHARING = "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of "
-	.. "Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the run."
 local DETECTORS = "During gameplay, Autopilot watches for potential bugs and reports them. You can enable/disable this "
 	.. "per-project."
 -- (under the Bug detectors switch, and the status line when it is flipped: an agent service that can't turn them off)
@@ -43,22 +40,9 @@ local RESEARCH = "Enabling the research agent allows Autopilot to achieve more d
 local AGENT_NAMES = { claude = "Claude Code", codex = "Codex", opencode = "OpenCode" }
 local LLM_NAMES = { anthropic = "Anthropic", openai = "OpenAI", opencode = "OpenCode Zen", openrouter = "OpenRouter",
 	deepseek = "DeepSeek", google = "Gemini" }
-local ACCOUNT_TAGS = { aura = { "Aura", "ok" }, own_keys = { "BYOK", "mut" }, signed_out = { "Signed out", "bad" },
-	none = { "Not set up", "warn" } }
 
 SettingsPage.AGENT_NAMES = AGENT_NAMES
 SettingsPage.LLM_NAMES = LLM_NAMES
-
--- What the Account plate shows, from the agent service's account frame: "aura" | "own_keys" | "signed_out" | "none".
-function SettingsPage.accountKind(acc: any): string
-	local mode = acc.mode
-	if mode == "aura" then
-		return if acc.signed_in == true then "aura" else "signed_out"
-	elseif mode == "own_keys" then
-		return "own_keys"
-	end
-	return "none"
-end
 
 -- 8000 as "8,000"
 local function commas(n: number): string
@@ -114,140 +98,27 @@ local function serviceLine(d: any, v: Instance)
 	end
 end
 
-local function signInInPlace(d: any, v: Instance, si: any)
-	local row = T.row(v, 6, true)
-	local state = si.state
-	if state == "preparing" then
-		local h = T.row(v, 10)
-		T.spinner(h)
-		T.label(h, "Starting the sign-in…", "strong", { wrap = false })
-	elseif state == "waiting" then
-		local h = T.row(v, 10)
-		T.spinner(h)
-		T.label(h, "Finish signing in in your browser…", "title", { wrap = false })
-		T.label(v, "If no page opened, open this address in your browser:", "small")
-		T.selectable(v, tostring(si.url or ""), { multiline = true, size = 11 })
-	elseif state == "no_service" then
-		T.label(v, "Signing in goes through the agent service. Run this in a terminal, then try again:", "body")
-		T.selectable(v, d.SERVE_COMMAND, { name = "Command", color = C.accent })
-		T.button(row, "Try again", "primary", function()
-			d:beginSignIn()
-		end, true)
-	else
-		T.label(v, tostring(si.message or ""), "body", { color = C.red })
-		T.button(row, "Try again", "primary", function()
-			d:beginSignIn()
-		end, true)
-	end
-	if state == "error" then
-		rerun(d, row, "default")
-	else
-		T.button(row, "Cancel", "quiet", function()
-			d:cancelSignIn()
-		end, true)
-	end
-end
-
 local function accountCard(d: any, parent: Instance)
 	local ed = d.editor
 	local acc = ed.account or {}
-	local kind = SettingsPage.accountKind(acc)
-	local email = if type(acc.email) == "string" then acc.email else ""
-	local confirm = kind == "aura" and d.confirmSignOut
-	local v = T.plate(parent, { border = if confirm then C.redLine else C.rule, name = "Account" })
+	local v = T.plate(parent, { border = C.rule, name = "Account" })
 	local head = T.row(v, 8, true)
 	T.label(head, "Account", "caps", { wrap = false })
-	local tag = ACCOUNT_TAGS[kind] or ACCOUNT_TAGS.none
-	T.tag(head, tag[1], tag[2])
-	if confirm then
-		T.label(v, string.format("Sign out %s on this computer?", if email ~= "" then email else "of Aura"), "title")
-		T.label(v, "Every editor on this computer stops using Aura until you sign in again.", "dim")
-		local b = T.row(v, 6, true)
-		T.button(b, "Sign out", "dangerFill", function()
-			d.confirmSignOut = false
-			if ed:connected() then
-				ed:signOut()
-			end
-			d:renderPages()
-		end, true)
-		T.button(b, "Cancel", "quiet", function()
-			d.confirmSignOut = false
-			d:renderPages()
-		end, true)
-		return
+	T.tag(head, "Local", "mut")
+	T.label(v, "Local agent", "title")
+	local keys = if type(acc.keys) == "table" then acc.keys else {}
+	if type(keys.llm) == "string" then
+		local agent = tostring(acc.coding_agent or "opencode")
+		local provider = tostring(acc.llm_provider or "anthropic")
+		T.label(v, string.format("Saved on this computer: %s (%s) %s", AGENT_NAMES[agent] or agent,
+			LLM_NAMES[provider] or provider, keys.llm), "mono")
 	end
-	local si = d.signIn
-	if (kind == "signed_out" or kind == "none") and si and si.state ~= "signed_in" then
-		signInInPlace(d, v, si)
-		return
-	end
-	local buttons = T.row(nil, 6, true)
-	if kind == "aura" then
-		if email ~= "" then
-			T.label(v, email, "title")
-		end
-		if type(acc.bill) == "table" and type(acc.bill.usd) == "number" then
-			local line = M.periodLine(acc.bill)
-			local at = string.find(line, ": %$") or string.find(line, ": <") or #line
-			local f = T.row(v, 4, true)
-			T.label(f, string.sub(line, 1, at), "body", { wrap = false })
-			T.label(f, string.sub(line, at + 2), "mono", { wrap = false, size = 13, color = C.text2 })
-		end
-		local credits = d:outOfCredits()
-		if credits then
-			T.label(v, credits.message, "body", { color = C.red })
-			if credits.url ~= "" and not string.find(credits.message, credits.url, 1, true) then
-				T.selectable(v, credits.url, { height = 24, size = 11 })
-			end
-		end
-		serviceLine(d, v)
-		rerun(d, buttons, "default")
-		local so = T.button(buttons, "Sign out", "danger", function()
-			d.confirmSignOut = true
-			d:renderPages()
-		end, true)
-		if not ed:connected() or d.mirror then
-			T.disable(so, true)
-		end
-	elseif kind == "own_keys" then
-		T.label(v, "Your own keys", "title")
-		local keys = if type(acc.keys) == "table" then acc.keys else {}
-		local parts = {}
-		if type(keys.decision) == "string" then
-			table.insert(parts, "Decision provider " .. keys.decision)
-		end
-		if type(keys.llm) == "string" then
-			local agent = tostring(acc.coding_agent or "opencode")
-			local provider = tostring(acc.llm_provider or "anthropic")
-			table.insert(parts, string.format("%s (%s) %s", AGENT_NAMES[agent] or agent, LLM_NAMES[provider] or provider,
-				keys.llm))
-		end
-		if #parts > 0 then
-			T.label(v, "Saved on this computer: " .. table.concat(parts, " · "), "mono")
-		end
-		serviceLine(d, v)
-		rerun(d, buttons, "default")
-	elseif kind == "signed_out" then
-		if email ~= "" then
-			T.label(v, email, "title")
-		end
-		T.label(v, "Your Aura sign-in on this computer ended.", "body", { color = C.red })
-		serviceLine(d, v)
-		whileIdle(d, T.button(buttons, "Sign in again", "primary", function()
-			d:beginSignIn()
-		end, true))
-		rerun(d, buttons, "quiet")
-	else
-		T.label(v, if ed:connected() then "Choose how to run Autopilot" else "Connect to the agent service to see how "
-			.. "runs go", "title")
-		serviceLine(d, v)
-		rerun(d, buttons, "primary")
-	end
+	serviceLine(d, v)
 	-- (the buttons under a rule)
 	local foot = T.col(v, 10)
 	T.rule(foot)
-	buttons.Parent = foot
-	buttons.LayoutOrder = T.nextOrder()
+	local buttons = T.row(foot, 6, true)
+	rerun(d, buttons, "default")
 end
 
 -- This place's runs: "This project · N runs", what Aura billed for them, then each run, newest first.

@@ -79,7 +79,6 @@ function Dock.new(plugin: Plugin, editor: any, options: any?)
 	self.reset = "" -- Reset memory: "" | "ask" | "working" | "done" | "failed"
 	self.resetWhy = ""
 	self.resetUntil = 0
-	self.signIn = nil -- the Aura sign-in asked for here: {state, url, email, message}
 	self.statusUntil = 0
 	self.pendingUsage = nil
 	self.pendingBill = nil
@@ -1195,9 +1194,6 @@ function Dock:_listen()
 		self.setupChecked = true
 		self:render()
 	end)
-	on("sign_in", function(f)
-		self:_onSignIn(f)
-	end)
 	on("setup_saved", function(f)
 		if not f.ok then
 			self:status("Not saved: " .. M.scrub(tostring(f.message or "")))
@@ -1360,73 +1356,6 @@ function Dock:_setRunsAside()
 	self:render()
 end
 
--- --- the Aura sign-in (asked of the agent service) ------------------------------------------------------------------
-
-function Dock:beginSignIn()
-	local ed = self.editor
-	if not ed:connected() then
-		self.signIn = { state = "no_service" }
-	elseif not ed.brainAccount then
-		self.signIn = { state = "error", message = "This agent service can’t sign in to Aura: update it, then try again." }
-	elseif ed:signIn() then
-		self.signIn = { state = "preparing" }
-	else
-		self.signIn = { state = "error", message = "The sign-in didn’t start. Try again." }
-	end
-	self:renderPages()
-end
-
-function Dock:cancelSignIn()
-	local s = self.signIn
-	if s and (s.state == "waiting" or s.state == "preparing") then
-		self.editor:signInCancel()
-	end
-	self.signIn = nil
-	self:renderPages()
-end
-
--- Use another account: sign out, then sign in again with Aura's page asked to let the user pick the account (an older
--- agent service ignores that and signs in as before). "another" stays with the sign-in while it waits: the setup says
--- what to do if the page shows the wrong account.
-function Dock:anotherAccount()
-	self.editor:signOut()
-	self.signIn = { state = "preparing", another = true }
-	task.delay(0.5, function()
-		if self.signIn and self.signIn.state == "preparing" then
-			self.editor:signIn(true)
-		end
-	end)
-	self:renderPages()
-end
-
-local SIGN_IN_WORDS = { denied = "Sign-in was cancelled in the browser.",
-	timeout = "Nothing came back from the browser in 5 minutes.",
-	unreachable = "Couldn’t reach Aura. Check your connection and try again." }
-
-function Dock:_onSignIn(f: any)
-	if self.signIn == nil then
-		return -- (not asked here, or cancelled)
-	end
-	local state = tostring(f.state or "")
-	if state == "waiting" then
-		self.signIn = { state = "waiting", url = tostring(f.url or ""), another = self.signIn.another }
-	elseif state == "signed_in" then
-		-- (in the setup: Continue; on the Settings page the account frame that follows shows it)
-		self.signIn = if self.setupOpen then { state = "signed_in", email = tostring(f.email or "") } else nil
-		self.editor:askAccount()
-	elseif state == "error" then
-		local reason = tostring(f.reason or "")
-		if reason == "cancelled" then
-			self.signIn = nil
-		else
-			local message = SIGN_IN_WORDS[reason] or M.scrub(tostring(f.message or ""))
-			self.signIn = { state = "error", message = if message ~= "" then message
-				else "The sign-in didn’t finish. Try again." }
-		end
-	end
-	self:renderPages()
-end
-
 -- --- the first-run setup --------------------------------------------------------------------------------------------
 
 function Dock:openSetup()
@@ -1440,7 +1369,6 @@ function Dock:openSetup()
 	end
 	self.setupOpen = true
 	self.settingsOpen = false
-	self.signIn = nil
 	self:closePopup()
 	SetupPage.open(self)
 	self.editor:askAccount()

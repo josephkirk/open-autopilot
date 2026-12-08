@@ -680,8 +680,8 @@ def test_the_dock_is_mirrored_in_the_playtests_client():
                   "disconnect.Visible = not self.mirror", "T.disable(cb, self.mirror)"):
         assert guard in dock, guard
     settings = sources["SettingsPage"]
-    assert settings.count("{ disabled = d.mirror }") == 3 and "brief.TextEditable = not d.mirror" in settings
-    for method in ("connect", "disconnect", "clearMemory", "signOut", "saveSetup", "setSharing"):
+    assert settings.count("{ disabled = d.mirror }") == 2 and "brief.TextEditable = not d.mirror" in settings
+    for method in ("connect", "disconnect", "clearMemory", "saveSetup", "setSharing"):
         body = mirror[mirror.index(f"function MirrorEditor:{method}("):]
         assert "_act(" not in body[:body.index("end")], method
 

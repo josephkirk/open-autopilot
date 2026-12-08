@@ -323,26 +323,6 @@ function Editor:askAccount()
 	end
 end
 
--- anotherAccount: "Use another account", Aura's page asked to let the user pick the account (an older agent service
--- ignores it).
-function Editor:signIn(anotherAccount: boolean?): boolean
-	if not (self:connected() and self.brainAccount) then
-		return false
-	end
-	if anotherAccount then
-		return self.link:send({ type = "aura_sign_in", another_account = true })
-	end
-	return self.link:send({ type = "aura_sign_in" })
-end
-
-function Editor:signInCancel()
-	self:_send({ type = "aura_sign_in_cancel" })
-end
-
-function Editor:signOut()
-	self:_send({ type = "aura_sign_out" })
-end
-
 -- The first-run setup's choices, for an agent service that saves them for the plugin (its welcome's "setup"):
 -- {"access": "aura"|"own_keys", "share", "keys": {...}, "coding_agent", "llm_provider"}.
 function Editor:saveSetup(setup: any): boolean
@@ -567,9 +547,6 @@ function Editor:_onBrainFrame(frame: any)
 			end
 		end
 		self:_fire("account", frame)
-	elseif kind == "aura_sign_in" then
-		self.signInFrame = frame -- (the latest: what the dock shows, and what is asked again)
-		self:_fire("sign_in", frame)
 	elseif kind == "preferences_saved" then
 		if not frame.ok then
 			self:status("Privacy setting not saved: " .. tostring(frame.message or ""))

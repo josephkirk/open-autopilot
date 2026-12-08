@@ -35,7 +35,7 @@ Mirror.FLUSH = 0.1 -- seconds between the batches of events to the mirror
 Mirror.STEPS = 60 -- the run's latest policy steps in the pipe's snapshot
 -- The editor's events the dock hears (Dock:_listen), forwarded to the mirror
 Mirror.EVENTS = { "status", "server_status", "connection", "run", "run_started", "run_kind", "activity", "finding",
-	"result", "memory", "memory_cleared", "account", "sign_in", "setup_saved", "bill", "playing", "policy", "usage" }
+	"result", "memory", "memory_cleared", "account", "setup_saved", "bill", "playing", "policy", "usage" }
 
 local function nowMs(): number
 	return DateTime.now().UnixTimestampMillis
@@ -316,11 +316,6 @@ function MirrorEditor:disconnect() end
 function MirrorEditor:clearMemory() end
 function MirrorEditor:askAccount() end
 function MirrorEditor:helloChanged() end
-function MirrorEditor:signInCancel() end
-function MirrorEditor:signOut() end
-function MirrorEditor:signIn(_anotherAccount: boolean?): boolean
-	return false
-end
 function MirrorEditor:saveSetup(): boolean
 	return false
 end

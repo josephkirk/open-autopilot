@@ -338,7 +338,6 @@ local function finish(d: any)
 		ed:setSharing(s.share)
 	end
 	Settings.set(d.plugin, "onboarded", true)
-	d.signIn = nil
 	if d:memoryNow() == "some" then
 		d:closeSetup()
 	else
