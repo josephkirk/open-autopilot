@@ -12,13 +12,6 @@ namespace PlaytestAura
 	/** Where to get Aura. */
 	AUTOPILOTPLAYTEST_API extern const TCHAR* DownloadUrl;
 
-	/**
-	 * Aura's account creation page (<server>/auth/signup?src=autopilot) on the Aura server the sign-in goes to: autopilot.env's
-	 * AUTOPILOT_AURA_SERVER (in KeysDir, "": the user settings folder), else the one the download was built for (the
-	 * plugin's AgentService/settings.env, or AgentServiceDir's), else Aura's own (https://app.tryaura.dev).
-	 */
-	AUTOPILOTPLAYTEST_API FString SignUpUrl(const FString& KeysDir = FString(), const FString& AgentServiceDir = FString());
-
 	/** Whether Aura is on this machine: its app installed, or its plugin in this editor. */
 	AUTOPILOTPLAYTEST_API bool IsInstalled();
 

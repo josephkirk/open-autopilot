@@ -91,7 +91,7 @@ const TITLE_GAP := 6.0
 const CONTROL_GAP := 10.0
 const ROW_GAP := 6.0
 ## The removal's confirmation, under its question
-const REMOVE_TEXT := ("Removes the agent service, your keys, your Aura sign-in and your setup choices, for every project.")
+const REMOVE_TEXT := ("Removes the agent service, your keys and your setup choices, for every project.")
 const DELETE_MEMORY := ("[Optional] Delete Autopilot’s memories for all projects in this machine across all editors. "
 	+ "I understand that this action is destructive and deletes Autopilot’s memories for my entire team.")
 

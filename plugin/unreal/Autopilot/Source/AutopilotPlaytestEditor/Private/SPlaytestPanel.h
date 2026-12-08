@@ -231,35 +231,18 @@ private:
 	 * OpenCode the one picked for it, else PlaytestAccount::PickProvider's.
 	 */
 	FString SetupLlmProvider() const;
-	/** The parts of the setup rebuilt when what they show changes (SetupKey): step 1's Aura card, step 2. */
+	/** The parts of the setup rebuilt when what they show changes (SetupKey): step 2. */
 	void RebuildSetup();
 	FString SetupKey() const;
-	TSharedRef<SWidget> MakeAuraCard();
 	TSharedRef<SWidget> MakeServiceStep();
 	FText SetupRecapAccount() const;
 	FText SetupRecapService() const;
 	bool IsSetupShown() const { return bSetupOpen || !Prefs.bOnboarded; }
 	void OpenSetup();
 	void GoToServiceStep();
-	FReply OnSetupAuraApp();
-	FReply OnSetupSignIn();
-	FReply OnSetupCreateAccount();
 	FReply OnSetupKeys();
 	FReply OnSetupSkip();
 	FReply OnSetupFinish();
-
-	// Sign in with Aura: done by the agent service, asked for by the setup's step 1 and the Settings page
-	enum class ESignInView : uint8 { None, Preparing, Waiting, SignedIn, Error };
-	ESignInView SignInView() const;
-	/** Sent and not answered for good, the agent service lost since: it's asked again once back (UPlaytestSubsystem). */
-	bool IsSignInAway() const;
-	/** The progress line (Preparing) or the error line (Error). */
-	FString SignInLine() const;
-	/** The sign-in's state in widgets (Preparing, Waiting, Error): for the Aura card and the Settings page. */
-	TSharedRef<SWidget> MakeSignInBody(bool bCompact);
-	void BeginSignIn(bool bAnotherAccount);
-	void CancelSignIn();
-	void TickSignIn();
 
 	// The agent service as the tab shows it
 	enum class EServiceView : uint8 { Ready, Installing, Starting, NotInstalled, NoInstaller, Problem, Manual, Off };
@@ -382,11 +365,10 @@ private:
 	bool bSetupOpen = false;     // the setup, opened again from the Settings page
 	int32 SetupStep = StepAccount;
 	FString SetupAccess;         // "aura", "own_keys", or "" (decided later)
-	FString SetupAccountWord;    // what the stepper says step 1 chose: "AURA", "AURA APP", "BYOK" ("": nothing)
+	FString SetupAccountWord;    // what the stepper says step 1 chose: "LOCAL" ("": nothing)
 	bool bSetupServiceShown = false;  // step 2 was shown (Back from step 3 goes there)
 	bool bSetupShare = true;
 	FString SetupError;
-	TSharedPtr<SEditableTextBox> TypeSafeKeyBox;
 	TSharedPtr<SEditableTextBox> LlmKeyBox;
 	TSharedPtr<SEditableTextBox> CommandBox;  // step 2's Agent service command (no agent service found)
 	TArray<TSharedPtr<FString>> CodingAgentItems;  // the Coding Agent dropdown's options (PlaytestAccount::CodingAgents)
@@ -401,28 +383,17 @@ private:
 	/** A key typed for one LLM provider is never saved as another's: the box empties when the provider changes. */
 	void FollowLlmProvider();
 	FString KeysDir;             // autopilot.env's folder ("": the user settings folder)
-	TSharedPtr<AutopilotUI::SSettle> AuraCardBox;
 	TSharedPtr<AutopilotUI::SSettle> ServiceStepBox;
 	FString SetupShownKey;
 
-	bool bSignInWanted = false;        // asked for, not yet sent (the agent service is being installed, started or connected)
-	bool bAnotherAccount = false;        // "Use another account"
-	bool bCreatingAccount = false;     // Create Account opened Aura's account creation page: the Aura card says Sign in next
-	bool bSignInSent = false;          // sent: the subsystem's sign-in state shows
-	bool bSignInConnectTried = false;
-	bool bSignInInstallTried = false;
-	FString SignInProblem;             // why it couldn't be asked for
-
 	TSharedPtr<AutopilotUI::SSettle> AccountBox;
 	FString AccountShownKey;
-	bool bConfirmSignOut = false;
 	TOptional<FPlaytestAccount> TestAccount;  // (the layout test's account, in place of the agent service's)
 	TOptional<bool> TestRunning;              // (the tests' run going, in place of the session's)
 	TOptional<bool> TestConnected;            // (the tests' connection, in place of the subsystem's)
 	TWeakObjectPtr<UPlaytestSubsystem> TestBridge;  // (the tests' subsystem for the Bug detectors switch, in place of the engine's)
 	TOptional<EMemoryView> TestMemory;        // (the tests' memory_state, in place of the subsystem's)
 	TOptional<FString> TestMemoryLine;        // (the tests' words after Memory, in place of the subsystem's)
-	TOptional<bool> TestAuraApp;              // (the tests': the Aura app installed or not)
 	bool bTestStarts = false;                 // (the tests': a run started keeps its frame in TestStartedFrame, sends nothing)
 	TFunction<void(const FString&)> TestCopied;  // (the tests': what Copy would put on the clipboard, which it then leaves alone)
 	TSharedPtr<FJsonObject> TestStartedFrame;
@@ -438,7 +409,6 @@ private:
 	TSharedPtr<AutopilotUI::SSettle> RemovedBox;
 	int32 RemovedShown = -1;          // the uninstall state RemovedBox was built for (-1: none yet)
 	TOptional<EPlaytestUninstallState> TestUninstall;  // (the tests': the uninstall state, in place of the agent service's)
-	bool bKeysShown = false;  // the keys card shown again after signing in (Show)
 
 	int32 SeenRevision = -1;
 	int32 SeenRunCount = 0;

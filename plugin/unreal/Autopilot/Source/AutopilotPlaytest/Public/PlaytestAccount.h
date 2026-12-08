@@ -111,30 +111,6 @@ struct AUTOPILOTPLAYTEST_API FPlaytestAccount
 	FPlaytestRunChoices RunChoices;
 };
 
-/** The last `aura_sign_in` frame: the sign-in on Aura's website that the plugin asked the agent service for. */
-struct AUTOPILOTPLAYTEST_API FPlaytestSignIn
-{
-	/** "" (none asked), "asked" (sent, nothing back yet), "waiting", "signed_in" or "error". */
-	FString State;
-	/** The page the browser was sent to (waiting). */
-	FString Url;
-	/** Who signed in (signed_in). */
-	FString Email;
-	/** Why not (error): "cancelled", "denied", "timeout", "unreachable" or "refused". */
-	FString Reason;
-	FString Message;
-};
-
-/** What the tab shows for a sign-in. */
-enum class EPlaytestSignInPhase : uint8
-{
-	Idle,      // nothing asked, or cancelled by the user (shows nothing)
-	Asked,     // asked, the agent service hasn't answered yet
-	Waiting,   // the browser is open on Aura's sign-in
-	SignedIn,
-	Error,
-};
-
 /** How the Settings page's account corner says runs go. */
 enum class EPlaytestAccountKind : uint8
 {
@@ -214,29 +190,10 @@ namespace PlaytestAccount
 	AUTOPILOTPLAYTEST_API FString PickProvider(const FPlaytestAccount& Account, const FString& Saved);
 
 	/**
-	 * The keys the agent service has, as the account corner says them in BYOK: "Saved on this computer: Decision
-	 * provider ••••a91f · OpenCode (Anthropic) ••••3c2e" (a key it hasn't is left out; "" when it has neither).
+	 * The LLM key the agent service has, as the local agent card says it: "Saved on this computer: OpenCode (Anthropic)
+	 * ••••3c2e" ("" when it has none).
 	 */
 	AUTOPILOTPLAYTEST_API FString SavedKeysLine(const FPlaytestAccount& Account);
-
-	/** Reads an `aura_sign_in` frame into Out. False when Message isn't one. */
-	AUTOPILOTPLAYTEST_API bool ParseSignIn(const TSharedPtr<FJsonObject>& Message, FPlaytestSignIn& Out);
-
-	/** The phase the tab shows for a sign-in (an error the user caused by cancelling shows nothing). */
-	AUTOPILOTPLAYTEST_API EPlaytestSignInPhase Phase(const FPlaytestSignIn& SignIn);
-
-	/**
-	 * A sign-in going on (asked or waiting) at an account frame on a connection it wasn't asked on, whose replies may
-	 * have gone with the old one: true when the frame has the session it was for (it finished meanwhile; Out is the
-	 * signed_in it said), else false: asked again, the agent service says where it is (or starts it again).
-	 */
-	AUTOPILOTPLAYTEST_API bool SignInFinishedAway(const FPlaytestSignIn& SignIn, const FPlaytestAccount& Account, FPlaytestSignIn& Out);
-
-	/** A sign-in sent and not answered for good yet: asked or waiting. */
-	AUTOPILOTPLAYTEST_API bool IsSignInGoing(const FPlaytestSignIn& SignIn);
-
-	/** The one plain line an error shows: by its reason, else the agent service's words. */
-	AUTOPILOTPLAYTEST_API FString ErrorLine(const FPlaytestSignIn& SignIn);
 
 	/** Reads a `bill` frame into Out. False when Message isn't one. */
 	AUTOPILOTPLAYTEST_API bool ParseBill(const TSharedPtr<FJsonObject>& Message, FPlaytestRunBill& Out);

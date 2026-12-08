@@ -1,8 +1,7 @@
 ## The dock's new pages built and driven without an editor or a game (headless, run by units.py): the first-run setup
-## (its stepper; BYOK keys to autopilot.env; the agent service started, installed or missing, with a stand-in launcher that
-## runs nothing; the Aura sign-in driven by aura_sign_in frames; the Aura app; Finish to preferences.json), usage and bill frames
-## kept on the run going on, the Settings page with its Account corner (account frames, the Aura bill, out of Aura credits), Data sharing
-## box, Research agent and Bug detectors switches, the footer, and the settings. The link to the agent service is a stand-in that keeps what is sent (no socket). The editor bridge is the
+## (its stepper; the local agent and its key to autopilot.env; the agent service started, installed or missing, with a stand-in
+## launcher that runs nothing; Finish to preferences.json), usage and bill frames kept on the run going on, the Settings page
+## with its local agent card (account frames), Run data box, Research agent and Bug detectors switches, the footer, and the settings. The link to the agent service is a stand-in that keeps what is sent (no socket). The editor bridge is the
 ## real one, over a stand-in debugger; the user settings folder is
 ## UNITS_DIR (a temporary folder).
 extends SceneTree

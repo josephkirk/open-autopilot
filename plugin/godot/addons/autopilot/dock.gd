@@ -213,11 +213,9 @@ var _pending_usage = null  # [models, final] that came with no run to keep them 
 var _pending_bill := {}  # a bill that came with no run to keep it on (given to the run its result makes)
 var _setup: SetupPage
 
-# the agent service and the Aura sign-in
+# the agent service
 var service = Service.new()  # lib/service.gd
 var auto_start_allowed := false  # the dock may start the agent service (not in a headless editor: automation)
-## The Aura sign-in asked for here: {} (none), {"state": "preparing" | "waiting" | "signed_in" | "error" |
-## "no_installer", "url", "email", "message", "log"}
 var _connect_when_ready := false  # connect once the agent service started is ready
 var _ensure_at := 0.0
 var _meta_local := {}  # the settings outside the editor (checks)

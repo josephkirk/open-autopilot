@@ -1,4 +1,4 @@
-// The agent service's `account` and `aura_sign_in` frames (docs/protocol.md, "Account").
+// The agent service's `account` frames (docs/protocol.md, "Account").
 
 #include "PlaytestAccount.h"
 
@@ -403,92 +403,12 @@ namespace PlaytestAccount
 
 	FString SavedKeysLine(const FPlaytestAccount& Account)
 	{
-		TArray<FString> Saved;
-		if (!Account.DecisionKey.IsEmpty())
+		// (decisions run on the local Imajev model: a decision key from before isn't said)
+		if (Account.LlmKey.IsEmpty())
 		{
-			Saved.Add(TEXT("Decision provider ") + Account.DecisionKey);
+			return FString();
 		}
-		if (!Account.LlmKey.IsEmpty())
-		{
-			Saved.Add(FString::Printf(TEXT("%s (%s) %s"), *AgentName(Account.CodingAgent), *ProviderName(Account.LlmProvider), *Account.LlmKey));
-		}
-		return Saved.Num() ? TEXT("Saved on this computer: ") + FString::Join(Saved, TEXT(" · ")) : FString();
-	}
-
-	bool ParseSignIn(const TSharedPtr<FJsonObject>& Message, FPlaytestSignIn& Out)
-	{
-		if (!IsType(Message, TEXT("aura_sign_in")))
-		{
-			return false;
-		}
-		FPlaytestSignIn SignIn;
-		SignIn.State = StringOf(Message, TEXT("state")).ToLower();
-		SignIn.Url = StringOf(Message, TEXT("url"));
-		SignIn.Email = StringOf(Message, TEXT("email"));
-		SignIn.Reason = StringOf(Message, TEXT("reason")).ToLower();
-		SignIn.Message = StringOf(Message, TEXT("message"));
-		if (SignIn.State == TEXT("waiting") && SignIn.Url.IsEmpty())
-		{
-			SignIn.State = TEXT("asked");  // (nothing to show or open yet)
-		}
-		Out = SignIn;
-		return true;
-	}
-
-	EPlaytestSignInPhase Phase(const FPlaytestSignIn& SignIn)
-	{
-		if (SignIn.State == TEXT("asked"))
-		{
-			return EPlaytestSignInPhase::Asked;
-		}
-		if (SignIn.State == TEXT("waiting"))
-		{
-			return EPlaytestSignInPhase::Waiting;
-		}
-		if (SignIn.State == TEXT("signed_in"))
-		{
-			return EPlaytestSignInPhase::SignedIn;
-		}
-		if (SignIn.State == TEXT("error"))
-		{
-			return SignIn.Reason == TEXT("cancelled") ? EPlaytestSignInPhase::Idle : EPlaytestSignInPhase::Error;
-		}
-		return EPlaytestSignInPhase::Idle;
-	}
-
-	bool IsSignInGoing(const FPlaytestSignIn& SignIn)
-	{
-		return SignIn.State == TEXT("asked") || SignIn.State == TEXT("waiting");
-	}
-
-	bool SignInFinishedAway(const FPlaytestSignIn& SignIn, const FPlaytestAccount& Account, FPlaytestSignIn& Out)
-	{
-		// (signed_in alone can be the Aura app running: a kept session has its email)
-		if (!IsSignInGoing(SignIn) || !Account.bSignedIn || Account.Email.IsEmpty())
-		{
-			return false;
-		}
-		Out = FPlaytestSignIn();
-		Out.State = TEXT("signed_in");
-		Out.Email = Account.Email;
-		return true;
-	}
-
-	FString ErrorLine(const FPlaytestSignIn& SignIn)
-	{
-		if (SignIn.Reason == TEXT("denied"))
-		{
-			return TEXT("Sign-in was cancelled in the browser.");
-		}
-		if (SignIn.Reason == TEXT("timeout"))
-		{
-			return TEXT("Nothing came back from the browser in 5 minutes.");
-		}
-		if (SignIn.Reason == TEXT("unreachable"))
-		{
-			return TEXT("Couldn’t reach Aura. Check your connection and try again.");
-		}
-		return SignIn.Message.IsEmpty() ? FString(TEXT("The sign-in didn’t finish. Try again.")) : SignIn.Message;
+		return FString::Printf(TEXT("Saved on this computer: %s (%s) %s"), *AgentName(Account.CodingAgent), *ProviderName(Account.LlmProvider), *Account.LlmKey);
 	}
 
 	bool ParseBill(const TSharedPtr<FJsonObject>& Message, FPlaytestRunBill& Out)

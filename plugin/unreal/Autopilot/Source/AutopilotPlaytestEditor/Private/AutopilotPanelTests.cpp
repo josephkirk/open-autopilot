@@ -376,16 +376,12 @@ bool FAutopilotPanelLayoutTest::RunTest(const FString& Parameters)
 		// (each step's title fills the column beside the logo: its width is the column's, whatever the step holds)
 		const TCHAR* StepTitles[] = { TEXT("Welcome to Autopilot"), TEXT("Set up the agent service"), TEXT("Privacy settings") };
 		TArray<double> TitleWidths;
-		// (step 1's BYOK card folded, as it opens; then shown, its fields measured below)
 		Panel->SetupStep = SPlaytestPanel::StepAccount;
-		Panel->bKeysShown = false;
-		Check(TEXT("setup 1 account, BYOK folded"), Size, LayOut(Panel, Size.Width, Size.Height, TickPanel));
-		Panel->bKeysShown = true;
 		for (int32 Step = SPlaytestPanel::StepAccount; Step <= SPlaytestPanel::StepPrivacy; ++Step)
 		{
 			Panel->SetupStep = Step;
-			Panel->SetupAccess = TEXT("aura");
-			Panel->SetupAccountWord = TEXT("AURA APP");
+			Panel->SetupAccess = TEXT("own_keys");
+			Panel->SetupAccountWord = TEXT("LOCAL");
 			Check(StepNames[Step], Size, LayOut(Panel, Size.Width, Size.Height, TickPanel));
 			FGeometry TitleAt;
 			TSharedPtr<SWidget> TitleText;
@@ -407,18 +403,16 @@ bool FAutopilotPanelLayoutTest::RunTest(const FString& Parameters)
 			{
 				continue;
 			}
-			// BYOK: the decision key full width, the Coding Agent's dropdown full width under it, then the LLM key's row:
-			// the provider's dropdown (140 px) then the key, inside the tab; each key's hint fits its box
+			// The local agent: the Coding Agent's dropdown full width, then the LLM key's row: the provider's dropdown
+			// (140 px) then the key, inside the tab; the key's hint fits its box
 			const FGeometry Root = FGeometry::MakeRoot(FVector2D(Size.Width, Size.Height), FSlateLayoutTransform());
-			FGeometry Decision, Agent, Combo, Key;
-			const bool bDecision = Find(Panel, Root, Panel->TypeSafeKeyBox.Get(), Decision);
+			FGeometry Agent, Combo, Key;
 			const bool bAgent = Find(Panel, Root, Panel->CodingAgentCombo.Get(), Agent);
 			const bool bCombo = Find(Panel, Root, Panel->LlmProviderCombo.Get(), Combo);
 			const bool bKey = Find(Panel, Root, Panel->LlmKeyBox.Get(), Key);
-			TestTrue(*FString::Printf(TEXT("%.0f: the keys and both dropdowns shown"), Size.Width), bDecision && bAgent && bCombo && bKey);
-			if (bDecision && bAgent && bCombo && bKey)
+			TestTrue(*FString::Printf(TEXT("%.0f: the key and both dropdowns shown"), Size.Width), bAgent && bCombo && bKey);
+			if (bAgent && bCombo && bKey)
 			{
-				const FVector2D DecisionAt = FVector2D(Decision.GetAbsolutePosition()), DecisionSize = FVector2D(Decision.GetAbsoluteSize());
 				const FVector2D AgentAt = FVector2D(Agent.GetAbsolutePosition()), AgentSize = FVector2D(Agent.GetAbsoluteSize());
 				const FVector2D ComboAt = FVector2D(Combo.GetAbsolutePosition()), ComboSize = FVector2D(Combo.GetAbsoluteSize());
 				const FVector2D KeyAt = FVector2D(Key.GetAbsolutePosition()), KeySize = FVector2D(Key.GetAbsoluteSize());
@@ -426,10 +420,8 @@ bool FAutopilotPanelLayoutTest::RunTest(const FString& Parameters)
 				TestTrue(*FString::Printf(TEXT("%.0f: the key right of the dropdown"), Size.Width), KeyAt.X >= ComboAt.X + ComboSize.X);
 				TestTrue(*FString::Printf(TEXT("%.0f: on one row"), Size.Width), KeyAt.Y < ComboAt.Y + ComboSize.Y && ComboAt.Y < KeyAt.Y + KeySize.Y);
 				TestTrue(*FString::Printf(TEXT("%.0f: inside the tab"), Size.Width), ComboAt.X >= 0.0 && KeyAt.X + KeySize.X <= Size.Width + 1.0);
-				TestTrue(*FString::Printf(TEXT("%.0f: the decision key above, full width"), Size.Width), DecisionAt.Y + DecisionSize.Y <= AgentAt.Y
-					&& FMath::Abs(DecisionAt.X - ComboAt.X) <= 1.0 && FMath::Abs(DecisionAt.X + DecisionSize.X - (KeyAt.X + KeySize.X)) <= 1.0);
-				TestTrue(*FString::Printf(TEXT("%.0f: the Coding Agent between, full width"), Size.Width), AgentAt.Y + AgentSize.Y <= ComboAt.Y
-					&& FMath::Abs(AgentAt.X - DecisionAt.X) <= 1.0 && FMath::Abs(AgentAt.X + AgentSize.X - (DecisionAt.X + DecisionSize.X)) <= 1.0);
+				TestTrue(*FString::Printf(TEXT("%.0f: the Coding Agent above, full width"), Size.Width), AgentAt.Y + AgentSize.Y <= ComboAt.Y
+					&& FMath::Abs(AgentAt.X - ComboAt.X) <= 1.0 && FMath::Abs(AgentAt.X + AgentSize.X - (KeyAt.X + KeySize.X)) <= 1.0);
 				const FEditableTextBoxStyle& BoxStyle = FAutopilotStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("Autopilot.TextBox.Mono");
 				const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 				auto Fits = [&](const TCHAR* What, const SEditableTextBox& Box, double BoxWidth)
@@ -438,18 +430,15 @@ bool FAutopilotPanelLayoutTest::RunTest(const FString& Parameters)
 					const double Wants = Measure->Measure(Box.GetHintText(), BoxStyle.TextStyle.Font).X;
 					TestTrue(*FString::Printf(TEXT("%.0f: the %s key's hint fits (%.0f of %.0f px)"), Size.Width, What, Wants, Room), Wants <= Room);
 				};
-				Fits(TEXT("decision"), *Panel->TypeSafeKeyBox, DecisionSize.X);
 				Fits(TEXT("LLM"), *Panel->LlmKeyBox, KeySize.X);
 			}
 			Panel->TestAccount = FPlaytestAccount();  // (nothing known: not this editor's agent service's, if it has one)
 			const FString SetupWords = Shown(Panel, Size.Width, Size.Height);
 			TestTrue(*FString::Printf(TEXT("%.0f: the agent says OpenCode"), Size.Width), SetupWords.Contains(TEXT("| OpenCode |")));
 			TestTrue(*FString::Printf(TEXT("%.0f: the dropdown says Anthropic"), Size.Width), SetupWords.Contains(TEXT("| Anthropic |")));
-			TestTrue(*FString::Printf(TEXT("%.0f: the Coding Agent's label, between the keys"), Size.Width),
-				SetupWords.Contains(TEXT("Decision provider API key")) && SetupWords.Contains(TEXT("Coding Agent")) && SetupWords.Contains(TEXT("LLM provider API key"))
-				&& SetupWords.Find(TEXT("Decision provider API key")) < SetupWords.Find(TEXT("Coding Agent"))
+			TestTrue(*FString::Printf(TEXT("%.0f: the Coding Agent's label, then the LLM key's, no decision key"), Size.Width),
+				!SetupWords.Contains(TEXT("Decision provider API key")) && SetupWords.Contains(TEXT("Coding Agent")) && SetupWords.Contains(TEXT("LLM provider API key"))
 				&& SetupWords.Find(TEXT("Coding Agent")) < SetupWords.Find(TEXT("LLM provider API key")));
-			TestEqual(*FString::Printf(TEXT("%.0f: the decision key's hint"), Size.Width), Panel->TypeSafeKeyBox->GetHintText().ToString(), FString(TEXT("Optional")));
 			TestEqual(*FString::Printf(TEXT("%.0f: the LLM key's hint"), Size.Width), Panel->LlmKeyBox->GetHintText().ToString(), FString(TEXT("Optional")));
 			// Each agent: laid out inside the tab, the provider it takes shown (locked for Claude Code and Codex); OpenCode
 			// with its longest provider name, which fits the dropdown whole
@@ -868,11 +857,6 @@ NoVideo->bDone = false;
 		Panel->RebuildAccount();
 		Panel->RebuildSettings();
 		Check(TEXT("settings"), Size, LayOut(SettingsPage, Main, Size.Height));
-		Panel->bConfirmSignOut = true;
-		Panel->Prefs.Access = TEXT("aura");
-		Panel->RebuildAccount();
-		Check(TEXT("settings (sign out asked)"), Size, LayOut(SettingsPage, Main, Size.Height));
-		Panel->bConfirmSignOut = false;
 		Panel->Prefs.Access = TEXT("own_keys");
 		Panel->RebuildAccount();
 		Check(TEXT("settings (BYOK)"), Size, LayOut(SettingsPage, Main, Size.Height));
@@ -891,8 +875,8 @@ NoVideo->bDone = false;
 				Row->OnMouseButtonDown(FGeometry(), FPointerEvent()).IsEventHandled());
 		}
 
-		// The Settings page with runs of its own: one billed through Aura (a long sum), one BYOK, one below a cent; the
-		// account: Aura with this period's bill (long), then BYOK with keys saved, then BYOK with none
+		// The Settings page with runs of its own: one billed (a long sum), one with no bill, one below a cent; the
+		// account: an Aura frame from before, then the local agent with its key saved, then with none
 		FAutopilotSession& Session = FAutopilotSession::Get();
 		const int32 Before = Session.Runs.Num();
 		const TSharedPtr<FAutopilotRun> Byok = OtherRun(987655, false);
@@ -900,6 +884,8 @@ NoVideo->bDone = false;
 		const TSharedPtr<FAutopilotRun> Cent = OtherRun(987656, true);
 		Session.Runs.Append({ Run, Byok, Cent });  // (no history file: never saved)
 		++Session.UsageRevision;
+		// An Aura account frame from an older agent service: the local agent card all the same (no email, bill, credits
+		// or sign-out on it); the runs' bills stay in the usage table
 		FPlaytestAccount Aura;
 		Aura.bKnown = true;
 		Aura.Mode = TEXT("aura");
@@ -914,40 +900,30 @@ NoVideo->bDone = false;
 		Panel->Prefs.Access = TEXT("aura");
 		Panel->RebuildAccount();
 		Panel->RebuildSettings();
-		Check(TEXT("settings (Aura, billed)"), Size, LayOut(SettingsPage, Main, Size.Height));
+		Check(TEXT("settings (an Aura frame)"), Size, LayOut(SettingsPage, Main, Size.Height));
 		const FString AuraWords = Shown(SettingsPage, Main, Size.Height);
-		TestTrue(*FString::Printf(TEXT("%.0f: the billing period, its days and its bill"), Size.Width),
-			AuraWords.Contains(TEXT("Billing period (Dec 1, 2026 – Jan 31, 2027): | $1,234,567.89 USD")));
+		TestTrue(*FString::Printf(TEXT("%.0f: the local agent card"), Size.Width), AuraWords.Contains(TEXT("Local agent")));
+		TestFalse(*FString::Printf(TEXT("%.0f: no email, billing period or sign-out"), Size.Width), AuraWords.Contains(Aura.Email)
+			|| AuraWords.Contains(TEXT("Billing period")) || AuraWords.Contains(TEXT("Sign out")) || AuraWords.Contains(TEXT("Signed out")));
 		TestFalse(*FString::Printf(TEXT("%.0f: no selected run's usage"), Size.Width), AuraWords.Contains(TEXT("Selected run")) || AuraWords.Contains(TEXT("SELECTED RUN")));
 		TestFalse(*FString::Printf(TEXT("%.0f: no model usage table"), Size.Width), AuraWords.Contains(TEXT("claude-opus-5-5")) || AuraWords.Contains(TEXT("Cache read"))
 			|| AuraWords.Contains(TEXT("LLM tokens")));
-		TestTrue(*FString::Printf(TEXT("%.0f: what sharing sends (as the setup says it)"), Size.Width), AuraWords.Contains(
-			TEXT("Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot.")));
+		TestTrue(*FString::Printf(TEXT("%.0f: run data stays on this computer (as the setup says it)"), Size.Width), AuraWords.Contains(
+			TEXT("Run recordings and memories stay on this computer.")) && !AuraWords.Contains(TEXT("Enabling this sends")));
 		TestFalse(*FString::Printf(TEXT("%.0f: no code export sent"), Size.Width), AuraWords.Contains(TEXT("code export")));
 		TestFalse(*FString::Printf(TEXT("%.0f: no time limit (each run's is the composer's)"), Size.Width),
 			AuraWords.Contains(TEXT("Time limit")) || AuraWords.Contains(TEXT("| min |")));
 		TestTrue(*FString::Printf(TEXT("%.0f: the agent service line"), Size.Width), !AuraWords.Contains(TEXT("started by Autopilot")) && !AuraWords.Contains(TEXT("started outside")));
 		TestTrue(*FString::Printf(TEXT("%.0f: this project's runs: Time, Prompt, Billed"), Size.Width), AuraWords.Contains(TEXT("| Time | Prompt | Billed |")));
-
 		TestTrue(*FString::Printf(TEXT("%.0f: this run's bill"), Size.Width), AuraWords.Contains(TEXT("| $1,234,567.89 |")));
 		TestTrue(*FString::Printf(TEXT("%.0f: below a cent"), Size.Width), AuraWords.Contains(TEXT("| < $0.01 |")));
-		TestTrue(*FString::Printf(TEXT("%.0f: a BYOK run: no bill"), Size.Width), AuraWords.Contains(TEXT("| —")));
-		TestTrue(*FString::Printf(TEXT("%.0f: the project's bill"), Size.Width), AuraWords.Contains(TEXT("Billed by Aura | $1,234,567.89")));
-		TestFalse(*FString::Printf(TEXT("%.0f: no billed-to-your-plan note"), Size.Width), AuraWords.Contains(TEXT("billed to your Aura plan")));
-		Aura.Bill = FPlaytestPeriodBill();  // (Aura couldn't say: nothing)
-		Panel->TestAccount = Aura;
-		Panel->RebuildAccount();
-		TestFalse(*FString::Printf(TEXT("%.0f: no period bill"), Size.Width), Shown(SettingsPage, Main, Size.Height).Contains(TEXT("Billing period")));
-		// (The billed run's row still says its bill)
-		TestEqual(*FString::Printf(TEXT("%.0f: the bills as before"), Size.Width), Count(Shown(SettingsPage, Main, Size.Height), TEXT("| $1,234,567.89 |")),
-			Count(AuraWords, TEXT("| $1,234,567.89 |")));
-		// Out of credits: Aura's words on the account card, with Add credits, and over the composer; none named where to
-		// add them: the words alone; credits again: neither
+		TestTrue(*FString::Printf(TEXT("%.0f: a run with no bill"), Size.Width), AuraWords.Contains(TEXT("| —")));
+		// Out of credits (an older agent service's): nothing on the card; the composer's notice and its Model dropdown on
+		// a model with a long name (it fits the row, cut short)
 		const FString NoCredits = TEXT("Your team is out of Aura credits. Add credits at https://aura.example.com/account/pricing to keep playtesting.");
 		Aura.OutOfCredits = NoCredits;
 		Aura.AddCreditsUrl = TEXT("https://aura.example.com/account/pricing");
 		{
-			// (and the composer's Model dropdown, on a model with a long name: it fits the row, cut short)
 			FPlaytestAccount Choices;
 			PlaytestAccount::ParseAccount(PlaytestJson::Parse(TEXT("{\"type\": \"account\", \"mode\": \"aura\", \"run_choices\": {\"agents\": [], \"models\": ["
 				"{\"id\": \"claude-opus-5-5\", \"label\": \"Autopilot's own (Claude Opus 5.5 with an extra long name that cannot fit a narrow dock)\", \"agents\": [\"claude\"], \"playable\": true, \"own\": true}],"
@@ -956,32 +932,11 @@ NoVideo->bDone = false;
 		}
 		Panel->TestAccount = Aura;
 		Panel->RebuildAccount();
-		Check(TEXT("settings (Aura, out of credits)"), Size, LayOut(SettingsPage, Main, Size.Height));
-		{
-			const FString Card = Shown(SettingsPage, Main, Size.Height);
-			TestTrue(*FString::Printf(TEXT("%.0f: out of credits: Aura's words on the card"), Size.Width), Card.Contains(NoCredits));
-			// (Aura's words say "Add credits at …" too: the button is a second)
-			TestEqual(*FString::Printf(TEXT("%.0f: out of credits: Add credits on the card"), Size.Width), Count(Card, TEXT("Add credits")), 2);
-			const TSharedRef<SWidget> Composer = Panel->MakeComposer();
-			Check(TEXT("composer (out of credits)"), Size, LayOut(Composer, Main, Size.Height));
-			const FString Over = Shown(Composer, Main, Size.Height);
-			TestTrue(*FString::Printf(TEXT("%.0f: out of credits: Aura's words over the composer"), Size.Width), Over.Contains(NoCredits));
-			TestEqual(*FString::Printf(TEXT("%.0f: out of credits: Add credits over the composer"), Size.Width), Count(Over, TEXT("Add credits")), 2);
-		}
-		Aura.AddCreditsUrl.Reset();
-		Panel->TestAccount = Aura;
-		Panel->RebuildAccount();
-		{
-			const FString Card = Shown(SettingsPage, Main, Size.Height);
-			const FString Over = Shown(Panel->MakeComposer(), Main, Size.Height);
-			TestTrue(*FString::Printf(TEXT("%.0f: nowhere named: the words"), Size.Width), Card.Contains(NoCredits) && Over.Contains(NoCredits));
-			TestTrue(*FString::Printf(TEXT("%.0f: nowhere named: no Add credits"), Size.Width), Count(Card, TEXT("Add credits")) == 1 && Count(Over, TEXT("Add credits")) == 1);
-		}
+		Check(TEXT("settings (an Aura frame, out of credits)"), Size, LayOut(SettingsPage, Main, Size.Height));
+		TestFalse(*FString::Printf(TEXT("%.0f: out of credits: not on the card"), Size.Width), Shown(SettingsPage, Main, Size.Height).Contains(NoCredits));
+		Check(TEXT("composer (long model name)"), Size, LayOut(Panel->MakeComposer(), Main, Size.Height));
 		Aura.OutOfCredits.Reset();
-		Panel->TestAccount = Aura;
-		Panel->RebuildAccount();
-		TestFalse(*FString::Printf(TEXT("%.0f: credits again: nothing said"), Size.Width),
-			Shown(SettingsPage, Main, Size.Height).Contains(NoCredits) || Shown(Panel->MakeComposer(), Main, Size.Height).Contains(NoCredits));
+		Aura.AddCreditsUrl.Reset();
 		FPlaytestAccount Keys;
 		Keys.bKnown = true;
 		Keys.Mode = TEXT("own_keys");
@@ -990,18 +945,18 @@ NoVideo->bDone = false;
 		Panel->TestAccount = Keys;
 		Panel->Prefs.Access = TEXT("own_keys");
 		Panel->RebuildAccount();
-		Check(TEXT("settings (BYOK, keys saved)"), Size, LayOut(SettingsPage, Main, Size.Height));
+		Check(TEXT("settings (local agent, key saved)"), Size, LayOut(SettingsPage, Main, Size.Height));
 		const FString KeysWords = Shown(SettingsPage, Main, Size.Height);
-		TestTrue(*FString::Printf(TEXT("%.0f: BYOK tag"), Size.Width), KeysWords.Contains(TEXT("BYOK")));
-		TestTrue(*FString::Printf(TEXT("%.0f: the keys saved (an older agent service: OpenCode, Anthropic)"), Size.Width),
-			KeysWords.Contains(TEXT("Saved on this computer: Decision provider ••••a91f · OpenCode (Anthropic) ••••3c2e")));
+		TestTrue(*FString::Printf(TEXT("%.0f: the Local tag"), Size.Width), KeysWords.Contains(TEXT("Local agent")) && KeysWords.Contains(TEXT("Local")));
+		TestTrue(*FString::Printf(TEXT("%.0f: the key saved (an older agent service: OpenCode, Anthropic), no decision key"), Size.Width),
+			KeysWords.Contains(TEXT("Saved on this computer: OpenCode (Anthropic) ••••3c2e")) && !KeysWords.Contains(TEXT("Decision provider")));
 		Keys.LlmProvider = TEXT("openai");
 		Keys.bLlmProviderSent = true;
 		Panel->TestAccount = Keys;
 		Panel->RebuildAccount();
-		Check(TEXT("settings (BYOK, OpenAI)"), Size, LayOut(SettingsPage, Main, Size.Height));
-		TestTrue(*FString::Printf(TEXT("%.0f: the keys saved (OpenAI)"), Size.Width),
-			Shown(SettingsPage, Main, Size.Height).Contains(TEXT("Saved on this computer: Decision provider ••••a91f · OpenCode (OpenAI) ••••3c2e")));
+		Check(TEXT("settings (local agent, OpenAI)"), Size, LayOut(SettingsPage, Main, Size.Height));
+		TestTrue(*FString::Printf(TEXT("%.0f: the key saved (OpenAI)"), Size.Width),
+			Shown(SettingsPage, Main, Size.Height).Contains(TEXT("Saved on this computer: OpenCode (OpenAI) ••••3c2e")));
 		// Each agent, and OpenCode's other providers (one the tab doesn't know: its id)
 		struct FKeysCase { const TCHAR* Agent; const TCHAR* Provider; const TCHAR* Says; };
 		const FKeysCase KeysCases[] = { { TEXT("claude"), TEXT("anthropic"), TEXT("Claude Code (Anthropic) ••••3c2e") },
@@ -1017,27 +972,23 @@ NoVideo->bDone = false;
 			Keys.LlmProvider = Case.Provider;
 			Panel->TestAccount = Keys;
 			Panel->RebuildAccount();
-			Check(FString::Printf(TEXT("settings (BYOK, %s)"), Case.Says), Size, LayOut(SettingsPage, Main, Size.Height));
-			TestTrue(*FString::Printf(TEXT("%.0f: the keys saved (%s)"), Size.Width, Case.Says),
-				Shown(SettingsPage, Main, Size.Height).Contains(FString(TEXT("Saved on this computer: Decision provider ••••a91f · ")) + Case.Says));
+			Check(FString::Printf(TEXT("settings (local agent, %s)"), Case.Says), Size, LayOut(SettingsPage, Main, Size.Height));
+			TestTrue(*FString::Printf(TEXT("%.0f: the key saved (%s)"), Size.Width, Case.Says),
+				Shown(SettingsPage, Main, Size.Height).Contains(FString(TEXT("Saved on this computer: ")) + Case.Says));
 		}
 		Keys.CodingAgent = TEXT("opencode");
 		Keys.LlmProvider = TEXT("anthropic");
-		Panel->TestAccount = Keys;
-		Panel->RebuildAccount();
-		TestTrue(*FString::Printf(TEXT("%.0f: the keys saved (Anthropic)"), Size.Width),
-			Shown(SettingsPage, Main, Size.Height).Contains(TEXT("OpenCode (Anthropic) ••••3c2e")));
 		Keys.DecisionKey.Empty();
 		Keys.LlmKey.Empty();
 		Panel->TestAccount = Keys;
 		Panel->RebuildAccount();
-		Check(TEXT("settings (BYOK, no keys)"), Size, LayOut(SettingsPage, Main, Size.Height));
+		Check(TEXT("settings (local agent, no key)"), Size, LayOut(SettingsPage, Main, Size.Height));
 		const FString NoKeysWords = Shown(SettingsPage, Main, Size.Height);
 		TestFalse(*FString::Printf(TEXT("%.0f: no keys note"), Size.Width), NoKeysWords.Contains(TEXT("Keys are read")) || NoKeysWords.Contains(TEXT("Saved on this computer")));
-		TestFalse(*FString::Printf(TEXT("%.0f: no Own keys"), Size.Width), NoKeysWords.Contains(TEXT("Own keys"), ESearchCase::CaseSensitive));
-		TestTrue(*FString::Printf(TEXT("%.0f: BYOK: Your own keys"), Size.Width), NoKeysWords.Contains(TEXT("| Your own keys |")));
-		TestEqual(*FString::Printf(TEXT("%.0f: BYOK: one Rerun setup"), Size.Width), Count(NoKeysWords, TEXT("Rerun setup")), 1);
-		TestFalse(*FString::Printf(TEXT("%.0f: BYOK: no Run setup again, no Change sign-in"), Size.Width),
+		TestFalse(*FString::Printf(TEXT("%.0f: no Own keys, no BYOK"), Size.Width), NoKeysWords.Contains(TEXT("Own keys"), ESearchCase::CaseSensitive)
+			|| NoKeysWords.Contains(TEXT("BYOK")) || NoKeysWords.Contains(TEXT("Your own keys")));
+		TestEqual(*FString::Printf(TEXT("%.0f: one Rerun setup"), Size.Width), Count(NoKeysWords, TEXT("Rerun setup")), 1);
+		TestFalse(*FString::Printf(TEXT("%.0f: no Run setup again, no Change sign-in"), Size.Width),
 			NoKeysWords.Contains(TEXT("Run setup again")) || NoKeysWords.Contains(TEXT("Change sign-in")));
 		Check(TEXT("usage run row (billed)"), Size, LayOut(Panel->MakeUsageRunRow(Run), Main - 32.f, Size.Height));
 		Check(TEXT("usage run row (below a cent)"), Size, LayOut(Panel->MakeUsageRunRow(Cent), Main - 32.f, Size.Height));
@@ -1266,7 +1217,7 @@ bool FAutopilotRemoveTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("asked in place"), Asked.Contains(TEXT("Uninstall Autopilot from this computer?"))
 		&& Asked.Contains(TEXT("[Optional] Delete Autopilot’s memories for all projects in this machine across all editors. I understand that this action is destructive and deletes Autopilot’s memories for my entire team.")));
 	TestFalse(TEXT("asked: no Keep Autopilot's memories"), Asked.Contains(TEXT("Keep Autopilot's memories")));
-	TestTrue(TEXT("asked: what it removes"), Asked.Contains(TEXT("Removes the agent service, your keys, your Aura sign-in and your setup choices, for every project.")));
+	TestTrue(TEXT("asked: what it removes"), Asked.Contains(TEXT("Removes the agent service, your keys and your setup choices, for every project.")));
 	TestFalse(TEXT("asked: no line about data already sent"), Asked.Contains(TEXT("already sent")));
 	TestTrue(TEXT("asked: Remove and Cancel"), Asked.Contains(TEXT("| Uninstall |")) && Asked.Contains(TEXT("Cancel")));
 	TestFalse(TEXT("delete: unticked at first"), Panel->bRemoveDeletesMemory);
@@ -2060,7 +2011,7 @@ namespace
 	}
 }
 
-// The setup's Aura card, the Aura app installed or not: Create Account first (the primary), then Sign in. Explore's
+// The setup's local agent card. Explore's
 // minutes: 10 unless set. Step 4, First run: Next on step 3 and the stepper's 4th step unless the game's memory holds
 // something; waiting for the connection and its memory_state (Skip); an Explore run offered when the memory is empty
 // (Explore and finish sends what the composer would for "Explore", Skip and finish); closed by itself when the memory holds
@@ -2088,58 +2039,13 @@ bool FAutopilotFirstRunTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the default time limit"), GetDefault<UPlaytestSettings>()->RunTimeLimitMinutes, 30);
 	TestEqual(TEXT("the composer starts with it"), Panel->TimeLimit, GetDefault<UPlaytestSettings>()->RunTimeLimitMinutes);
 
-	// The Aura card
-	for (const bool bApp : { true, false })
-	{
-		Panel->TestAuraApp = bApp;
-		TArray<FString> Words;
-		AllTexts(Panel->MakeAuraCard(), Words);
-		const int32 Create = Words.Find(TEXT("Create Account"));
-		const int32 SignIn = Words.Find(TEXT("Sign in"));
-		TestTrue(TEXT("both buttons"), Create != INDEX_NONE && SignIn != INDEX_NONE);
-		TestTrue(TEXT("Create Account first"), Create < SignIn);
-		TestFalse(TEXT("no Use Aura app"), Words.Contains(TEXT("Use Aura app")));
-	}
-	Panel->TestAuraApp.Reset();
-	// Create Account's next page: finish in the browser, then Sign in (only flag set: no browser opened from a test)
-	Panel->bCreatingAccount = true;
-	{
-		TArray<FString> Words;
-		AllTexts(Panel->MakeAuraCard(), Words);
-		TestTrue(TEXT("creating: Finish creating your Aura account"), Words.Contains(TEXT("Finish creating your Aura account")));
-		TestTrue(TEXT("creating: then sign in"), Words.Contains(TEXT("Once you have created your account, sign in and start using Autopilot")));
-		TestTrue(TEXT("creating: Sign in"), Words.Contains(TEXT("Sign in")));
-		TestFalse(TEXT("creating: no Create Account"), Words.Contains(TEXT("Create Account")));
-	}
-	Panel->bCreatingAccount = false;
-	// The account creation page's server: autopilot.env's, else the download's settings.env, else Aura's
-	{
-		FScratchDir Service;
-		TestEqual(TEXT("sign-up page: Aura's"), PlaytestAura::SignUpUrl(Dir.Path, Service.Path), FString(TEXT("https://app.tryaura.dev/auth/signup?src=autopilot")));
-		FFileHelper::SaveStringToFile(TEXT("AUTOPILOT_AURA_SERVER=https://beta.example/\n"), *FPaths::Combine(Service.Path, TEXT("settings.env")));
-		TestEqual(TEXT("sign-up page: the download's"), PlaytestAura::SignUpUrl(Dir.Path, Service.Path), FString(TEXT("https://beta.example/auth/signup?src=autopilot")));
-		FFileHelper::SaveStringToFile(TEXT("AUTOPILOT_AURA_SERVER=https://own.example\n"), *FPaths::Combine(Dir.Path, TEXT("autopilot.env")));
-		TestEqual(TEXT("sign-up page: autopilot.env's"), PlaytestAura::SignUpUrl(Dir.Path, Service.Path), FString(TEXT("https://own.example/auth/signup?src=autopilot")));
-		IFileManager::Get().Delete(*FPaths::Combine(Dir.Path, TEXT("autopilot.env")));
-	}
-
-	// The keys card while the sign-in goes on: not shown (Cancel brings it back); a sign-in that needs Try again: shown.
-	// (Only the flag is set: no sign-in is sent from a test)
+	// Step 1: the local agent's card (no Aura card, no sign-in)
 	{
 		const TSharedRef<SWidget> Keys = Panel->MakeKeysCard();
-		auto KeysShown = [&Keys]()
-		{
-			Keys->SlatePrepass(1.f);
-			return Keys->GetVisibility() != EVisibility::Collapsed && AllWords(Keys).Contains(TEXT("Bring your own keys (BYOK)"));
-		};
-		TestTrue(TEXT("keys card: shown before the sign-in"), KeysShown());
-		Panel->bSignInWanted = true;
-		const SPlaytestPanel::ESignInView View = Panel->SignInView();
-		const bool bGoing = View == SPlaytestPanel::ESignInView::Preparing || View == SPlaytestPanel::ESignInView::Waiting;
-		AddInfo(FString::Printf(TEXT("the sign-in's view here: %d"), (int32)View));
-		TestEqual(TEXT("keys card: hidden while the sign-in goes on (shown when it needs Try again)"), KeysShown(), !bGoing);
-		Panel->bSignInWanted = false;  // (Cancel's part that matters here)
-		TestTrue(TEXT("keys card: back after Cancel"), KeysShown());
+		Keys->SlatePrepass(1.f);
+		const FString Words = AllWords(Keys);
+		TestTrue(TEXT("keys card: shown"), Keys->GetVisibility() != EVisibility::Collapsed && Words.Contains(TEXT("Local agent setup")));
+		TestFalse(TEXT("keys card: no Aura"), Words.Contains(TEXT("Aura")) || Words.Contains(TEXT("Sign in")) || Words.Contains(TEXT("Create Account")));
 	}
 
 	// Step 3: Next (and the stepper's 4th step) unless the memory holds something
@@ -2550,17 +2456,17 @@ bool FAutopilotRunStartedTest::RunTest(const FString& Parameters)
 	TSharedRef<SWidget> SettingsPage = Panel->MakeSettings();
 	Panel->RebuildSettings();
 	const FString Words = Shown(SettingsPage, 600.f, 3000.f);
-	const int32 Share = Words.Find(TEXT("Share runs to improve Autopilot"));
+	const int32 Share = Words.Find(TEXT("Run data"), ESearchCase::CaseSensitive);
 	const int32 Research = Words.Find(TEXT("Research agent"), ESearchCase::CaseSensitive);
 	const int32 Title = Words.Find(TEXT("Autopilot in Claude Code & Codex"), ESearchCase::IgnoreCase);
 	const int32 Uninstall = Words.Find(TEXT("Uninstall Autopilot"));
-	TestTrue(TEXT("settings: Data sharing, then the Research agent"), Share != INDEX_NONE && Research > Share);
+	TestTrue(TEXT("settings: Run data, then the Research agent"), Share != INDEX_NONE && Research > Share);
 	const int32 Detectors = Words.Find(TEXT("Bug detectors"), ESearchCase::CaseSensitive);
 	TestTrue(TEXT("settings: Bug detectors, after the Research agent"), Detectors != INDEX_NONE && Detectors > Research);
 	TestTrue(TEXT("settings: the card, after Bug detectors and before Uninstall"), Title > Detectors && Uninstall > Title);
 	TestTrue(TEXT("settings: what the bug detectors do, for this project"), Words.Contains(TEXT("During gameplay, Autopilot watches for potential bugs and reports them. You can enable/disable this per-project.")));
 	TestTrue(TEXT("settings: what the research agent does, and its cost"), Words.Contains(TEXT("Enabling the research agent allows Autopilot to achieve more difficult goals with fewer attempts, but at a higher cost.")));
-	TestTrue(TEXT("settings: what sharing sends, and for these runs"), Words.Contains(TEXT("Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the run.")));
+	TestTrue(TEXT("settings: run data stays on this computer"), Words.Contains(TEXT("Run recordings and memories stay on this computer.")) && !Words.Contains(TEXT("Enabling this sends")));
 	const TCHAR* CardWords[] = {
 		TEXT("One-time CLI setup to run Autopilot through Claude Code or Codex using your Claude or ChatGPT subscriptions, respectively."),
 		TEXT("autopilot connect claude"),
@@ -2648,8 +2554,8 @@ bool FAutopilotSettingCardsTest::RunTest(const FString& Parameters)
 		FString Control;  // (the control's words, " | " between)
 	};
 	FCase Cases[] = {
-		{ TEXT("sharing"), Panel->MakeDataSharing(), TEXT("Share runs to improve Autopilot"),
-			TEXT("Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the run."),
+		{ TEXT("run data"), Panel->MakeDataSharing(), TEXT("Run data"),
+			TEXT("Run recordings and memories stay on this computer."),
 			TEXT("Data sharing off") },
 		{ TEXT("research agent"), Panel->MakeResearchAgent(), TEXT("Research agent"),
 			TEXT("Enabling the research agent allows Autopilot to achieve more difficult goals with fewer attempts, but at a higher cost."),
@@ -2702,39 +2608,14 @@ bool FAutopilotSettingCardsTest::RunTest(const FString& Parameters)
 			FMath::IsNearlyEqual(ControlTop - WordsBottom, 10.f, 0.5f));
 		TArray<FString> ControlWords;
 		Texts(Rows[2].Widget, Rows[2].Geometry, ControlWords);
+		if (ControlWords.IsEmpty() && Rows[2].Widget->GetType() == FName(TEXT("STextBlock")))
+		{
+			ControlWords.Add(StaticCastSharedRef<STextBlock>(Rows[2].Widget)->GetText().ToString());  // (the control is the words alone)
+		}
 		TestEqual(*FString::Printf(TEXT("%s: the control"), Case.Name), FString::Join(ControlWords, TEXT(" | ")), Case.Control);
 	}
-	// The sharing switch: its name is its tooltip; beside it, 8 px to the pill's right and centred on it, whether sharing
-	// is on, in the switch's words (the body face, 13), flipping the moment it is toggled
-	const TSharedPtr<SWidget> Toggle = FirstOfType(Cases[0].Card, TEXT("SCheckBox"));
-	if (TestTrue(TEXT("sharing: a switch"), Toggle.IsValid()))
-	{
-		const TSharedPtr<IToolTip> Tip = Toggle->GetToolTip();
-		TestTrue(TEXT("sharing: the switch's tooltip, its name"), Tip.IsValid() && AllWords(Tip->AsWidget()).Contains(TEXT("Share runs to improve Autopilot")));
-		TestEqual(TEXT("sharing: off, its words"), AllWords(Toggle.ToSharedRef()), FString(TEXT("Data sharing off")));
-		const TSharedPtr<SWidget> Label = FirstOfType(Toggle.ToSharedRef(), TEXT("STextBlock"));
-		const TSharedPtr<SWidget> Pill = FirstOfType(Toggle.ToSharedRef(), TEXT("SBox"));  // (the pill's 30 x 16)
-		const FGeometry Root = FGeometry::MakeRoot(FVector2D(600.f, 600.f), FSlateLayoutTransform());
-		Cases[0].Card->SlatePrepass(1.f);
-		FGeometry LabelAt, PillAt;
-		if (TestTrue(TEXT("sharing: the pill and its words laid out"), Label.IsValid() && Pill.IsValid()
-			&& Find(Cases[0].Card, Root, Label.Get(), LabelAt) && Find(Cases[0].Card, Root, Pill.Get(), PillAt)))
-		{
-			const float Gap = LabelAt.GetAbsolutePosition().X - (PillAt.GetAbsolutePosition().X + PillAt.GetAbsoluteSize().X);
-			const float Off = (LabelAt.GetAbsolutePosition().Y + LabelAt.GetAbsoluteSize().Y / 2.f)
-				- (PillAt.GetAbsolutePosition().Y + PillAt.GetAbsoluteSize().Y / 2.f);
-			TestTrue(*FString::Printf(TEXT("sharing: the words 8 px right of the pill (%.1f)"), Gap), FMath::IsNearlyEqual(Gap, 8.f, 0.5f));
-			TestTrue(*FString::Printf(TEXT("sharing: the words centred on the pill (%.1f)"), Off), FMath::Abs(Off) <= 1.f);
-#if !UE_VERSION_OLDER_THAN(5, 3, 0)
-			TestTrue(TEXT("sharing: the words in the switch's face"), SameFont(StaticCastSharedPtr<STextBlock>(Label)->GetFont(),
-				FAutopilotStyle::Font(EAutopilotFont::BodyMedium, 13.f)));
-#endif
-		}
-		Panel->Prefs.bShareData = true;
-		TestEqual(TEXT("sharing: on, its words"), AllWords(Toggle.ToSharedRef()), FString(TEXT("Data sharing on")));
-		Panel->Prefs.bShareData = false;
-		TestEqual(TEXT("sharing: off again"), AllWords(Toggle.ToSharedRef()), FString(TEXT("Data sharing off")));
-	}
+	// Run data: no switch (nothing is sent; recordings and memories stay on this computer)
+	TestFalse(TEXT("run data: no switch"), FirstOfType(Cases[0].Card, TEXT("SCheckBox")).IsValid());
 	// The research agent's switch: the same, in its own words
 	const TSharedPtr<SWidget> ResearchToggle = FirstOfType(Cases[1].Card, TEXT("SCheckBox"));
 	if (TestTrue(TEXT("research agent: a switch"), ResearchToggle.IsValid()))

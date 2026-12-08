@@ -1177,36 +1177,6 @@ void UPlaytestSubsystem::HandleMessage(const FString& Text)
 	{
 		PlaytestAccount::ParseAccount(Message, Account);  // (the tab's setup and Settings page show it)
 		++AccountRevision;
-		// A sign-in asked on a connection that has closed since: its answer may have gone with it. Finished meanwhile
-		// (this frame has its session), or asked again on this one: the agent service kept it going and says where
-		// it is, or starts it again when it was restarted
-		if (SignInSerial != ConnectionSerial && PlaytestAccount::IsSignInGoing(SignIn))
-		{
-			SignInSerial = ConnectionSerial;
-			FPlaytestSignIn Finished;
-			if (PlaytestAccount::SignInFinishedAway(SignIn, Account, Finished))
-			{
-				SignIn = Finished;
-			}
-			else
-			{
-				SendSignIn();
-			}
-		}
-	}
-	else if (Type == TEXT("aura_sign_in"))
-	{
-		FPlaytestSignIn Said;
-		if (PlaytestAccount::ParseSignIn(Message, Said))
-		{
-			// (a sign-in cancelled before this one was asked for says so late: it isn't about this one)
-			const bool bStale = SignIn.State == TEXT("asked") && Said.State == TEXT("error") && Said.Reason == TEXT("cancelled");
-			if (!bStale)
-			{
-				SignIn = Said;
-				++AccountRevision;
-			}
-		}
 	}
 	else if (PlaytestInspect::IsInspectType(Type))
 	{
@@ -1252,63 +1222,6 @@ void UPlaytestSubsystem::RequestAccount()
 	{
 		SendType(TEXT("account"));
 	}
-}
-
-void UPlaytestSubsystem::SendSignIn()
-{
-	TSharedRef<FJsonObject> Message = MakeShared<FJsonObject>();
-	Message->SetStringField(TEXT("type"), TEXT("aura_sign_in"));
-	if (bSignInAnotherAccount)
-	{
-		Message->SetBoolField(TEXT("another_account"), true);  // (an older agent service ignores it)
-	}
-	Send(Message);
-}
-
-bool UPlaytestSubsystem::SignInWithAura(bool bAnotherAccount)
-{
-	if (!HasAccountFeature())
-	{
-		return false;
-	}
-	if (bAnotherAccount)
-	{
-		// (the sign-in kept ends at once, whatever the browser does next; an older agent service, which ignores
-		// another_account, still signs in again after it)
-		SendType(TEXT("aura_sign_out"));
-	}
-	SignIn = FPlaytestSignIn();
-	SignIn.State = TEXT("asked");
-	SignInSerial = ConnectionSerial;
-	bSignInAnotherAccount = bAnotherAccount;
-	++AccountRevision;
-	SendSignIn();
-	return true;
-}
-
-void UPlaytestSubsystem::CancelAuraSignIn()
-{
-	if (IsWelcomed() && !SignIn.State.IsEmpty() && SignIn.State != TEXT("signed_in") && SignIn.State != TEXT("error"))
-	{
-		SendType(TEXT("aura_sign_in_cancel"));
-	}
-	ClearSignIn();
-}
-
-void UPlaytestSubsystem::SignOutOfAura()
-{
-	if (HasAccountFeature())
-	{
-		SendType(TEXT("aura_sign_out"));
-		SendType(TEXT("account"));
-	}
-}
-
-void UPlaytestSubsystem::ClearSignIn()
-{
-	SignIn = FPlaytestSignIn();
-	bSignInAnotherAccount = false;
-	++AccountRevision;
 }
 
 bool UPlaytestSubsystem::WantsInspection() const

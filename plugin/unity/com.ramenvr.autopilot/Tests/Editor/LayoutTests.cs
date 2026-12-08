@@ -1355,7 +1355,7 @@ namespace Autopilot.Playtest.Tests
         [Test]
         public void RemovingAutopilotFromThisComputer()
         {
-            const string removeLine = "Removes the agent service, your keys, your Aura sign-in and your setup choices, for every project.";
+            const string removeLine = "Removes the agent service, your keys and your setup choices, for every project.";
             Assert.AreEqual(removeLine, AutopilotView.RemoveLine);
             // The Settings page's last card: its name and the button (what it removes only in the confirm)
             notSaid.Add(removeLine);

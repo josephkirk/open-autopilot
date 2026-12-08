@@ -705,9 +705,9 @@ bool FPlaytestAccountFramesTest::RunTest(const FString& Parameters)
 		return PlaytestAccount::SavedKeysLine(A);
 	};
 	TestEqual(TEXT("keys: anthropic"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"decision\": \"••••a91f\", \"llm\": \"••••3c2e\"}, \"coding_agent\": \"opencode\", \"llm_provider\": \"anthropic\"}")),
-		FString(TEXT("Saved on this computer: Decision provider ••••a91f · OpenCode (Anthropic) ••••3c2e")));
+		FString(TEXT("Saved on this computer: OpenCode (Anthropic) ••••3c2e")));
 	TestEqual(TEXT("keys: openai"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"decision\": \"••••a91f\", \"llm\": \"••••3c2e\"}, \"llm_provider\": \"openai\"}")),
-		FString(TEXT("Saved on this computer: Decision provider ••••a91f · OpenCode (OpenAI) ••••3c2e")));
+		FString(TEXT("Saved on this computer: OpenCode (OpenAI) ••••3c2e")));
 	TestEqual(TEXT("keys: claude code"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"llm\": \"••••3c2e\"}, \"coding_agent\": \"claude\", \"llm_provider\": \"anthropic\"}")),
 		FString(TEXT("Saved on this computer: Claude Code (Anthropic) ••••3c2e")));
 	TestEqual(TEXT("keys: codex"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"llm\": \"••••3c2e\"}, \"coding_agent\": \"codex\", \"llm_provider\": \"openai\"}")),
@@ -718,71 +718,8 @@ bool FPlaytestAccountFramesTest::RunTest(const FString& Parameters)
 		FString(TEXT("Saved on this computer: OpenCode (mistral) ••••3c2e")));
 	TestEqual(TEXT("keys: an older agent service"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"decision\": null, \"llm\": \"••••3c2e\"}}")),
 		FString(TEXT("Saved on this computer: OpenCode (Anthropic) ••••3c2e")));
-	TestEqual(TEXT("keys: decision only"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"decision\": \"••••a91f\", \"llm\": null}, \"llm_provider\": \"openai\"}")),
-		FString(TEXT("Saved on this computer: Decision provider ••••a91f")));
+	TestTrue(TEXT("keys: decision only (not said)"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"decision\": \"••••a91f\", \"llm\": null}, \"llm_provider\": \"openai\"}")).IsEmpty());
 	TestTrue(TEXT("keys: none"), Saved(TEXT("{\"type\": \"account\", \"mode\": \"own_keys\", \"keys\": {\"decision\": null, \"llm\": null}, \"llm_provider\": \"openai\"}")).IsEmpty());
-
-	FPlaytestSignIn SignIn;
-	TestEqual(TEXT("nothing asked: idle"), (int32)PlaytestAccount::Phase(SignIn), (int32)EPlaytestSignInPhase::Idle);
-	SignIn.State = TEXT("asked");
-	TestEqual(TEXT("asked"), (int32)PlaytestAccount::Phase(SignIn), (int32)EPlaytestSignInPhase::Asked);
-	TestTrue(TEXT("waiting"), PlaytestAccount::ParseSignIn(PlaytestJson::Parse(TEXT(
-		"{\"type\": \"aura_sign_in\", \"state\": \"waiting\", \"url\": \"https://app.tryaura.dev/auth/cli?code=1\"}")), SignIn));
-	TestEqual(TEXT("waiting phase"), (int32)PlaytestAccount::Phase(SignIn), (int32)EPlaytestSignInPhase::Waiting);
-	TestEqual(TEXT("waiting url"), SignIn.Url, FString(TEXT("https://app.tryaura.dev/auth/cli?code=1")));
-	PlaytestAccount::ParseSignIn(PlaytestJson::Parse(TEXT("{\"type\": \"aura_sign_in\", \"state\": \"waiting\"}")), SignIn);
-	TestEqual(TEXT("waiting without a url: still asked"), (int32)PlaytestAccount::Phase(SignIn), (int32)EPlaytestSignInPhase::Asked);
-	PlaytestAccount::ParseSignIn(PlaytestJson::Parse(TEXT("{\"type\": \"aura_sign_in\", \"state\": \"signed_in\", \"email\": \"dev@studio.test\"}")), SignIn);
-	TestEqual(TEXT("signed in phase"), (int32)PlaytestAccount::Phase(SignIn), (int32)EPlaytestSignInPhase::SignedIn);
-	TestEqual(TEXT("signed in email"), SignIn.Email, FString(TEXT("dev@studio.test")));
-
-	// Errors: one plain line each, by reason; a cancel the user made shows nothing
-	struct FCase { const TCHAR* Reason; const TCHAR* Message; EPlaytestSignInPhase Phase; const TCHAR* Line; };
-	const FCase Cases[] = {
-		{ TEXT("denied"), TEXT("x"), EPlaytestSignInPhase::Error, TEXT("Sign-in was cancelled in the browser.") },
-		{ TEXT("timeout"), TEXT("x"), EPlaytestSignInPhase::Error, TEXT("Nothing came back from the browser in 5 minutes.") },
-		{ TEXT("unreachable"), TEXT("x"), EPlaytestSignInPhase::Error, TEXT("Couldn’t reach Aura. Check your connection and try again.") },
-		{ TEXT("refused"), TEXT("Your Aura plan doesn't include Autopilot."), EPlaytestSignInPhase::Error, TEXT("Your Aura plan doesn't include Autopilot.") },
-		{ TEXT("cancelled"), TEXT("x"), EPlaytestSignInPhase::Idle, TEXT("x") },
-	};
-	for (const FCase& Case : Cases)
-	{
-		TSharedRef<FJsonObject> Frame = MakeShared<FJsonObject>();
-		Frame->SetStringField(TEXT("type"), TEXT("aura_sign_in"));
-		Frame->SetStringField(TEXT("state"), TEXT("error"));
-		Frame->SetStringField(TEXT("reason"), Case.Reason);
-		Frame->SetStringField(TEXT("message"), Case.Message);
-		TestTrue(Case.Reason, PlaytestAccount::ParseSignIn(Frame, SignIn));
-		TestEqual(*(FString(Case.Reason) + TEXT(" phase")), (int32)PlaytestAccount::Phase(SignIn), (int32)Case.Phase);
-		TestEqual(*(FString(Case.Reason) + TEXT(" line")), PlaytestAccount::ErrorLine(SignIn), FString(Case.Line));
-	}
-	TestFalse(TEXT("not a sign-in frame"), PlaytestAccount::ParseSignIn(PlaytestJson::Parse(TEXT("{\"type\": \"account\"}")), SignIn));
-
-	// A sign-in going on, an account frame on a new connection: finished meanwhile when it has the session, else
-	// asked again (the Aura app running alone is no session)
-	auto Away = [](const TCHAR* State, const TCHAR* Frame, FPlaytestSignIn& Out)
-	{
-		FPlaytestSignIn Going;
-		Going.State = State;
-		FPlaytestAccount A;
-		PlaytestAccount::ParseAccount(PlaytestJson::Parse(Frame), A);
-		return PlaytestAccount::SignInFinishedAway(Going, A, Out);
-	};
-	const TCHAR* Kept = TEXT("{\"type\": \"account\", \"mode\": \"aura\", \"signed_in\": true, \"email\": \"dev@studio.test\"}");
-	FPlaytestSignIn Finished;
-	TestTrue(TEXT("waiting, then a kept session: finished"), Away(TEXT("waiting"), Kept, Finished));
-	TestEqual(TEXT("finished: signed in"), (int32)PlaytestAccount::Phase(Finished), (int32)EPlaytestSignInPhase::SignedIn);
-	TestEqual(TEXT("finished: its email"), Finished.Email, FString(TEXT("dev@studio.test")));
-	TestTrue(TEXT("asked, then a kept session: finished"), Away(TEXT("asked"), Kept, Finished));
-	TestFalse(TEXT("not signed in: asked again"), Away(TEXT("waiting"), TEXT("{\"type\": \"account\", \"mode\": \"aura\", \"signed_in\": false}"), Finished));
-	TestFalse(TEXT("the Aura app only: asked again"), Away(TEXT("waiting"), TEXT("{\"type\": \"account\", \"mode\": \"aura\", \"signed_in\": true}"), Finished));
-	TestFalse(TEXT("none going: nothing"), Away(TEXT(""), Kept, Finished));
-	TestFalse(TEXT("answered already: nothing"), Away(TEXT("error"), Kept, Finished));
-	FPlaytestSignIn Going;
-	Going.State = TEXT("waiting");
-	TestTrue(TEXT("waiting: going"), PlaytestAccount::IsSignInGoing(Going));
-	Going.State = TEXT("signed_in");
-	TestFalse(TEXT("signed in: not going"), PlaytestAccount::IsSignInGoing(Going));
 
 	// What the Settings page's account corner shows
 	auto Kind = [](const TCHAR* Frame, const TCHAR* Access, bool bApp)
@@ -887,7 +824,7 @@ bool FPlaytestAccountBillTest::RunTest(const FString& Parameters)
 
 
 // The account frames over a real connection, against a stand-in agent service (tools: a websockets server answering
-// account and aura_sign_in as autopilot/account.py does). Runs only when AUTOPILOT_STANDIN_URL names it.
+// account as autopilot/account.py does). Runs only when AUTOPILOT_STANDIN_URL names it.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlaytestAccountStandInTest, "AutopilotPlaytest.Account.StandIn",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -927,59 +864,19 @@ bool FPlaytestAccountStandInTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Do]() { Do(); return true; }));
 	};
 	auto B = [Weak]() { return Weak.Get(); };
-	auto Phase = [B]() { return B() ? PlaytestAccount::Phase(B()->GetSignIn()) : EPlaytestSignInPhase::Idle; };
-
 	Bridge->Connect(Url);
 	WaitUntil(TEXT("a welcome offering the account"), [B]() { return B() && B()->HasAccountFeature(); }, 15.0);
 	WaitUntil(TEXT("the account frame after the welcome"), [B]() { return B() && B()->GetAccount().bKnown; }, 5.0);
-	Then([this, B]()
+	TSharedRef<int32> Revision = MakeShared<int32>(0);
+	Then([this, B, Revision]()
 	{
 		TestEqual(TEXT("not set up"), B()->GetAccount().Mode, FString(TEXT("none")));
 		TestEqual(TEXT("llm key ending"), B()->GetAccount().LlmKey, FString(TEXT("••••3c2e")));
-		TestTrue(TEXT("sign-in asked"), B()->SignInWithAura());
-		TestEqual(TEXT("asked"), (int32)PlaytestAccount::Phase(B()->GetSignIn()), (int32)EPlaytestSignInPhase::Asked);
-	});
-	WaitUntil(TEXT("waiting for the browser"), [Phase]() { return Phase() == EPlaytestSignInPhase::Waiting; }, 5.0);
-	Then([this, B]()
-	{
-		TestEqual(TEXT("the page"), B()->GetSignIn().Url, FString(TEXT("https://aura.invalid/auth/cli?code=one")));
-		B()->CancelAuraSignIn();
-		TestEqual(TEXT("cancelled: nothing shown"), (int32)PlaytestAccount::Phase(B()->GetSignIn()), (int32)EPlaytestSignInPhase::Idle);
-	});
-	WaitUntil(TEXT("the cancel said back"), [B]() { return B() && B()->GetSignIn().Reason == TEXT("cancelled"); }, 5.0);
-	Then([this, B]()
-	{
-		TestEqual(TEXT("the cancel said back: still nothing shown"), (int32)PlaytestAccount::Phase(B()->GetSignIn()), (int32)EPlaytestSignInPhase::Idle);
-		B()->SignInWithAura();
-	});
-	WaitUntil(TEXT("signed in"), [Phase]() { return Phase() == EPlaytestSignInPhase::SignedIn; }, 5.0);
-	// The account frame sent at sign-in time is stale (access "aura" is written at Finish, after it)
-	WaitUntil(TEXT("the account at sign-in time"), [B]() { return B() && B()->GetAccount().bSignedIn; }, 5.0);
-	Then([this, B]()
-	{
-		TestEqual(TEXT("signed in as"), B()->GetSignIn().Email, FString(TEXT("dev@studio.test")));
-		TestEqual(TEXT("stale: mode none"), B()->GetAccount().Mode, FString(TEXT("none")));
-		B()->RequestAccount();  // (what Finish does once preferences.json says "aura")
-	});
-	WaitUntil(TEXT("the account asked for after Finish says aura"), [B]() { return B() && B()->GetAccount().Mode == TEXT("aura") && B()->GetAccount().bSignedIn; }, 5.0);
-	Then([this, B]()
-	{
-		TestEqual(TEXT("account email"), B()->GetAccount().Email, FString(TEXT("dev@studio.test")));
-		TestEqual(TEXT("the Settings page shows the account"), (int32)PlaytestAccount::UsageKind(B()->GetAccount(), TEXT("aura"), false),
-			(int32)EPlaytestAccountKind::Aura);
-		B()->SignOutOfAura();
-	});
-	WaitUntil(TEXT("signed out"), [B]() { return B() && B()->GetAccount().Mode == TEXT("aura") && !B()->GetAccount().bSignedIn; }, 5.0);
-	Then([B]() { B()->SignInWithAura(true); });  // ("Use another account": sign out first, then in with another_account)
-	WaitUntil(TEXT("denied"), [Phase]() { return Phase() == EPlaytestSignInPhase::Error; }, 5.0);
-	Then([this, B]()
-	{
-		TestEqual(TEXT("denied line"), PlaytestAccount::ErrorLine(B()->GetSignIn()), FString(TEXT("Sign-in was cancelled in the browser.")));
-		TestTrue(TEXT("asked for another account"), B()->IsSignInForAnotherAccount());
+		*Revision = B()->GetAccountRevision();
 		B()->RequestAccount();
 	});
-	WaitUntil(TEXT("the account asked for again"), [B]() { return B() && B()->GetAccountRevision() > 0 && B()->GetAccount().Email == TEXT("asked@studio.test"); }, 5.0);
-	Then([B]() { B()->ClearSignIn(); B()->Disconnect(); });
+	WaitUntil(TEXT("the account asked for again"), [B, Revision]() { return B() && B()->GetAccountRevision() > *Revision; }, 5.0);
+	Then([B]() { B()->Disconnect(); });
 	return true;
 }
 

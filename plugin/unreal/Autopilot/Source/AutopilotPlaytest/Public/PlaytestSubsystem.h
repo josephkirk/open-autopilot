@@ -152,7 +152,7 @@ public:
 	 */
 	bool ManagesAgentService() const;
 
-	// The account (docs/protocol.md, "Account"): how the agent service runs, and the Aura sign-in it does for the plugin.
+	// The account (docs/protocol.md, "Account"): how the agent service runs (the local agent and its keys).
 
 	/** A welcome came on this connection. */
 	bool IsWelcomed() const { return bConnected && bWelcomedHere; }
@@ -160,25 +160,10 @@ public:
 	bool HasAccountFeature() const { return IsWelcomed() && bBrainAccount; }
 	/** The last `account` frame (bKnown false before one). */
 	const FPlaytestAccount& GetAccount() const { return Account; }
-	/** The last `aura_sign_in` frame, or "asked" once asked. */
-	const FPlaytestSignIn& GetSignIn() const { return SignIn; }
-	/** Bumped at each account or sign-in frame (and each request). */
+	/** Bumped at each account frame. */
 	int32 GetAccountRevision() const { return AccountRevision; }
 	/** Ask for the account frame again. */
 	void RequestAccount();
-	/**
-	 * Ask the agent service to sign in to Aura in the browser. False when it can't. bAnotherAccount: "Use another account",
-	 * the sign-in kept is ended first and Aura's page is asked to let the user pick the account ("another_account").
-	 */
-	bool SignInWithAura(bool bAnotherAccount = false);
-	/** The sign-in going on is "Use another account"'s (the tab says what to do if the page shows the wrong account). */
-	bool IsSignInForAnotherAccount() const { return bSignInAnotherAccount; }
-	/** Stop waiting for the browser. */
-	void CancelAuraSignIn();
-	/** Sign out of Aura on this computer (every editor here). */
-	void SignOutOfAura();
-	/** Forget the last sign-in frame (the tab shows nothing for it). */
-	void ClearSignIn();
 
 	/** Ask the brain to start a run: {"kind": "verify"|"explore"|"goal", ...} (see docs/protocol.md). */
 	void StartRun(const TSharedRef<FJsonObject>& Run);
@@ -403,13 +388,9 @@ private:
 	TArray<TOptional<FString>> InstructionsAwaited;
 	bool bWelcomedHere = false;  // a welcome came on this connection
 	FPlaytestAccount Account;
-	FPlaytestSignIn SignIn;
-	int32 SignInSerial = 0;  // the connection the sign-in going on was asked on
-	bool bSignInAnotherAccount = false;  // the sign-in going on is "Use another account"'s
 	int32 AccountRevision = 0;
 	TSharedPtr<FPlaytestAgentService> AgentService;
 	void SendType(const TCHAR* Type);
-	void SendSignIn();
 	bool bMemoryKnown = false;  // a memory_state came on this connection
 	int32 MemoryRuns = 0;
 	bool bMemoryNotes = false;

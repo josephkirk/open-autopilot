@@ -14,32 +14,6 @@ namespace PlaytestAura
 {
 	const TCHAR* DownloadUrl = TEXT("https://www.tryaura.dev/");
 
-	FString SignUpUrl(const FString& KeysDir, const FString& AgentServiceDir)
-	{
-		FString Server = PlaytestPreferences::ReadKey(TEXT("AUTOPILOT_AURA_SERVER"), KeysDir).TrimStartAndEnd();
-		if (Server.IsEmpty())
-		{
-			FString Dir = AgentServiceDir;
-			if (Dir.IsEmpty())
-			{
-				if (TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("Autopilot")))
-				{
-					Dir = FPaths::Combine(Plugin->GetBaseDir(), TEXT("AgentService"));
-				}
-			}
-			FString Settings;
-			if (!Dir.IsEmpty() && FFileHelper::LoadFileToString(Settings, *FPaths::Combine(Dir, TEXT("settings.env"))))
-			{
-				Server = PlaytestPreferences::KeyIn(Settings, TEXT("AUTOPILOT_AURA_SERVER")).TrimStartAndEnd();
-			}
-		}
-		while (Server.EndsWith(TEXT("/")))
-		{
-			Server.LeftChopInline(1);
-		}
-		return (Server.IsEmpty() ? FString(TEXT("https://app.tryaura.dev")) : Server) + TEXT("/auth/signup?src=autopilot");
-	}
-
 	namespace
 	{
 		/** The Aura app, where its installer puts it ("" when it isn't there). */

@@ -13,7 +13,7 @@ namespace Autopilot.Playtest.Editor
     public sealed partial class AutopilotView
     {
         public const string RemoveTitle = "Uninstall Autopilot";
-        public const string RemoveLine = "Removes the agent service, your keys, your Aura sign-in and your setup choices, for every project.";
+        public const string RemoveLine = "Removes the agent service, your keys and your setup choices, for every project.";
         public const string RemoveButton = "Uninstall";
         public const string RemoveQuestion = "Uninstall Autopilot from this computer?";
         public const string DeleteMemoryLabel = "[Optional] Delete Autopilot’s memories for all projects in this machine across all editors. I understand that this action is destructive and deletes Autopilot’s memories for my entire team.";

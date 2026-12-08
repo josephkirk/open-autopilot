@@ -453,7 +453,6 @@ void SPlaytestPanel::Tick(const FGeometry& AllottedGeometry, const double InCurr
 		SetupShownKey.Empty();
 		RemovedShown = -1;
 	}
-	TickSignIn();
 	AutoConnect();
 	if (IsRemovedShown() && (int32)UninstallShown() != RemovedShown)
 	{
@@ -1060,7 +1059,6 @@ void SPlaytestPanel::ExtendTabMenu(FMenuBuilder& Menu)
 void SPlaytestPanel::ToggleSettings()
 {
 	bSettingsPage = !bSettingsPage;
-	bConfirmSignOut = false;
 	if (NarrowMenu.IsValid())
 	{
 		NarrowMenu->SetIsOpen(false);
@@ -1797,11 +1795,6 @@ void SPlaytestPanel::RebuildConnect()
 					FAutopilotSession::Get().Say(TEXT("Couldn’t start Aura"));
 				}
 			});
-		}
-		else if (!PlaytestAura::IsInstalled())
-		{
-			// (the Aura download page)
-			Add(LOCTEXT("GetAura", "Get Aura"), "Autopilot.Button", []() { FPlatformProcess::LaunchURL(PlaytestAura::DownloadUrl, nullptr, nullptr); });
 		}
 		Add(LOCTEXT("TryNow", "Try now"), "Autopilot.Button.Primary", Again);
 		Add(LOCTEXT("StopTrying", "Stop"), "Autopilot.Button.Quiet", StopTrying);
@@ -3976,302 +3969,6 @@ FString SPlaytestPanel::ServiceUrlShown() const
 	return S ? S->GetUrl() : FString();
 }
 
-// The sign-in ---------------------------------------------------------------------------------------------------
-
-SPlaytestPanel::ESignInView SPlaytestPanel::SignInView() const
-{
-	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	// (away, it shows the agent service coming back as before it was sent, or why it can't)
-	const bool bAway = IsSignInAway();
-	if (bSignInWanted || bAway)
-	{
-		if (!SignInProblem.IsEmpty() || !B)
-		{
-			return ESignInView::Error;
-		}
-		const FPlaytestAgentService* S = ServiceOf(B);
-		if (S && B->ManagesAgentService() && !B->IsConnected())
-		{
-			switch (S->GetState())
-			{
-			case EPlaytestServiceState::NotInstalled:
-				if (!S->HasInstaller() || bSignInInstallTried)
-				{
-					return ESignInView::Error;
-				}
-				break;
-			case EPlaytestServiceState::BadCommand:
-			case EPlaytestServiceState::InstallFailed:
-			case EPlaytestServiceState::Stopped:
-				return ESignInView::Error;
-			default:
-				break;
-			}
-		}
-		if ((bSignInConnectTried || bAway) && !B->WantsConnection() && !B->IsConnected() && !B->GetProblem().IsEmpty())
-		{
-			return ESignInView::Error;  // (the agent service refused the connection)
-		}
-		return ESignInView::Preparing;
-	}
-	if (bSignInSent && B)
-	{
-		switch (PlaytestAccount::Phase(B->GetSignIn()))
-		{
-		case EPlaytestSignInPhase::Asked:
-			return ESignInView::Preparing;
-		case EPlaytestSignInPhase::Waiting:
-			return ESignInView::Waiting;
-		case EPlaytestSignInPhase::SignedIn:
-			return ESignInView::SignedIn;
-		case EPlaytestSignInPhase::Error:
-			return ESignInView::Error;
-		default:
-			break;
-		}
-	}
-	return ESignInView::None;
-}
-
-bool SPlaytestPanel::IsSignInAway() const
-{
-	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	return !bSignInWanted && bSignInSent && B && PlaytestAccount::IsSignInGoing(B->GetSignIn()) && !B->IsConnected();
-}
-
-FString SPlaytestPanel::SignInLine() const
-{
-	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	const FPlaytestAgentService* S = ServiceOf(B);
-	const ESignInView View = SignInView();
-	if (View == ESignInView::Error)
-	{
-		if (!SignInProblem.IsEmpty())
-		{
-			return SignInProblem;
-		}
-		if (!B)
-		{
-			return TEXT("Autopilot isn’t available in this editor.");
-		}
-		if (bSignInWanted || IsSignInAway())
-		{
-			if (S && S->GetState() == EPlaytestServiceState::NotInstalled && !S->HasInstaller())
-			{
-				return TEXT("Set Agent service command in settings, or run autopilot serve yourself.");
-			}
-			if (S && !S->GetProblem().IsEmpty() && !B->IsConnected())
-			{
-				return S->GetProblem();
-			}
-			return FAutopilotSession::Scrub(B->GetProblem());
-		}
-		return PlaytestAccount::ErrorLine(B->GetSignIn());
-	}
-	if (S && B && B->ManagesAgentService() && !B->IsConnected())
-	{
-		if (S->GetState() == EPlaytestServiceState::Installing)
-		{
-			return TEXT("Setting up the agent service…");
-		}
-		if (S->GetState() == EPlaytestServiceState::Starting)
-		{
-			return TEXT("Starting the agent service…");
-		}
-	}
-	if (B && B->IsWelcomed())
-	{
-		return TEXT("Opening Aura’s sign-in in your browser…");
-	}
-	if (B && !B->ManagesAgentService() && !B->IsConnected())
-	{
-		return TEXT("Waiting for the agent service: start it with autopilot serve.");
-	}
-	return TEXT("Connecting to the agent service…");
-}
-
-void SPlaytestPanel::BeginSignIn(bool bAnother)
-{
-	bSignInWanted = true;
-	bKeysShown = false;
-	bAnotherAccount = bAnother;
-	bCreatingAccount = false;
-	bSignInSent = false;
-	bSignInConnectTried = false;
-	bSignInInstallTried = false;
-	SignInProblem.Empty();
-	if (UPlaytestSubsystem* B = UPlaytestSubsystem::Get())
-	{
-		B->ClearSignIn();
-		if (FPlaytestAgentService* S = ServiceOf(B))
-		{
-			S->Retry();
-		}
-	}
-}
-
-void SPlaytestPanel::CancelSignIn()
-{
-	if (bSignInSent)
-	{
-		if (UPlaytestSubsystem* B = UPlaytestSubsystem::Get())
-		{
-			B->CancelAuraSignIn();
-		}
-	}
-	bSignInWanted = false;
-	bAnotherAccount = false;
-	bSignInSent = false;
-	SignInProblem.Empty();
-}
-
-void SPlaytestPanel::TickSignIn()
-{
-	UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	if (!B)
-	{
-		return;
-	}
-	// Signed in from the Settings page: its account corner shows the account frame that follows
-	if (!IsSetupShown() && bSignInSent && PlaytestAccount::Phase(B->GetSignIn()) == EPlaytestSignInPhase::SignedIn)
-	{
-		bSignInSent = false;
-		B->ClearSignIn();
-		B->RequestAccount();
-	}
-	if (!bSignInWanted || SignInView() == ESignInView::Error)
-	{
-		return;
-	}
-	// The sign-in is the agent service's: install it, start it and connect to it first
-	if (!B->IsWelcomed())
-	{
-		if (!bSignInConnectTried && !B->IsConnected())
-		{
-			bSignInConnectTried = true;
-			B->Connect();
-		}
-		FPlaytestAgentService* S = ServiceOf(B);
-		if (S && B->ManagesAgentService() && S->GetState() == EPlaytestServiceState::NotInstalled && S->HasInstaller() && !bSignInInstallTried)
-		{
-			bSignInInstallTried = true;
-			S->Install();
-		}
-		return;
-	}
-	if (!B->HasAccountFeature())
-	{
-		SignInProblem = TEXT("This agent service can’t sign in to Aura: install it again, then try again.");
-		return;
-	}
-	B->SignInWithAura(bAnotherAccount);
-	bSignInWanted = false;
-	bAnotherAccount = false;
-	bSignInSent = true;
-}
-
-TSharedRef<SWidget> SPlaytestPanel::MakeSignInBody(bool bCompact)
-{
-	const ESignInView View = SignInView();
-	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
-	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	const FPlaytestAgentService* S = ServiceOf(B);
-	const float Gap = 10.f;
-	auto CancelButton = [this, bCompact]()
-	{
-		return AutopilotUI::Button(LOCTEXT("S_Cancel", "Cancel"), "Autopilot.Button.Quiet", FOnClicked::CreateLambda([this]() { CancelSignIn(); return FReply::Handled(); }),
-			true, nullptr, bCompact);
-	};
-	if (View == ESignInView::Preparing)
-	{
-		// Getting ready: setting up the agent service (when it had to be installed), starting it, then the browser
-		const EPlaytestServiceState State = S ? S->GetState() : EPlaytestServiceState::Idle;
-		const bool bManaged = B && B->ManagesAgentService();
-		const bool bInstalling = bManaged && State == EPlaytestServiceState::Installing;
-		const bool bInstalled = bSignInInstallTried && !bInstalling;
-		const bool bAsked = B && B->IsWelcomed();  // (the agent service is there: the sign-in is asked for)
-		auto Step = [](int32 Phase, const FString& Line) -> TSharedRef<SWidget>  // Phase: -1 done, 0 now, 1 to come
-		{
-			TSharedRef<SWidget> Mark = Phase == 0 ? StaticCastSharedRef<SWidget>(SNew(AutopilotUI::SSpinner))
-				: Dot(Phase < 0 ? AutopilotColor::Success() : AutopilotColor::Line(), 12.f);
-			return SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 10.f, 0.f)
-				[
-					SNew(SBox).WidthOverride(12.f).HAlign(HAlign_Center)[Mark]
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
-				[
-					AutopilotUI::Body(Str(Line), Phase == 0 ? 15.f : 13.f, Phase == 0 ? AutopilotColor::Text() : Phase < 0 ? AutopilotColor::Text3() : AutopilotColor::Muted(),
-						true, Phase == 0 ? EAutopilotFont::BodyMedium : EAutopilotFont::Body)
-				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 0.f, 0.f, 0.f)
-				[
-					AutopilotUI::Mono(Phase < 0 ? LOCTEXT("S_Done", "done") : FText::GetEmpty(), 10.f, FSlateColor(AutopilotColor::Muted()))
-				];
-		};
-		if (bInstalling || bInstalled)
-		{
-			Box->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)[Step(bInstalling ? 0 : -1, TEXT("Setting up the agent service…"))];
-		}
-		const FString Starting = !bManaged && !(B && B->IsConnected()) ? FString(TEXT("Waiting for the agent service: start it with autopilot serve."))
-			: FString(TEXT("Starting the agent service…"));
-		Box->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)[Step(bInstalling ? 1 : bAsked ? -1 : 0, Starting)];
-		Box->AddSlot().AutoHeight()[Step(bAsked ? 0 : 1, TEXT("Finish signing in in your browser…"))];
-		Box->AddSlot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f).HAlign(HAlign_Left)[CancelButton()];
-	}
-	else if (View == ESignInView::Waiting)
-	{
-		const FString Url = B ? B->GetSignIn().Url : FString();
-		Box->AddSlot().AutoHeight()[Progress(TEXT("Finish signing in in your browser…"), bCompact ? 13.f : 15.f)];
-		if (B && B->IsSignInForAnotherAccount())
-		{
-			// ("Use another account": Aura's page may still go on with the account the browser is signed in to)
-			Box->AddSlot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
-			[
-				AutopilotUI::Body(Str(TEXT("If the page shows the wrong account, sign out of Aura in your browser, then open the sign-in page again.")),
-					12.f, AutopilotColor::Muted())
-			];
-		}
-		Box->AddSlot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
-		[
-			Well(Url, SmallButton(LOCTEXT("S_CopyLink", "Copy link"), "Autopilot.Button.Quiet", FOnClicked::CreateSP(this, &SPlaytestPanel::OnCopy, Url)))
-		];
-		TSharedRef<SWrapBox> Row = ButtonRow();
-		AddTo(Row, AutopilotUI::Button(LOCTEXT("S_OpenAgain", "Open again"), "Autopilot.Button", FOnClicked::CreateLambda([Url]()
-		{
-			FPlatformProcess::LaunchURL(*Url, nullptr, nullptr);
-			return FReply::Handled();
-		}), true, nullptr, bCompact));
-		AddTo(Row, CancelButton());
-		Box->AddSlot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)[Row];
-	}
-	else if (View == ESignInView::Error)
-	{
-		Box->AddSlot().AutoHeight()[AutopilotUI::Body(Str(SignInLine()), 13.f, AutopilotColor::Red())];
-		TSharedRef<SWrapBox> Row = ButtonRow();
-		AddTo(Row, AutopilotUI::Button(LOCTEXT("S_TryAgain", "Try again"), "Autopilot.Button.Primary", FOnClicked::CreateLambda([this]()
-		{
-			BeginSignIn(false);
-			return FReply::Handled();
-		}), true, nullptr, bCompact));
-		const bool bServiceProblem = bSignInWanted && SignInProblem.IsEmpty() && S && !(B && B->IsConnected());
-		const EPlaytestServiceState State = S ? S->GetState() : EPlaytestServiceState::Idle;
-		if (bServiceProblem && (State == EPlaytestServiceState::InstallFailed || State == EPlaytestServiceState::Stopped) && !S->GetLogPath().IsEmpty())
-		{
-			const FString Log = S->GetLogPath();
-			AddTo(Row, AutopilotUI::Button(LOCTEXT("S_OpenLog", "View logs"), "Autopilot.Button", FOnClicked::CreateLambda([Log]() { OpenLog(Log); return FReply::Handled(); }),
-				true, nullptr, bCompact));
-		}
-		if (bServiceProblem && State == EPlaytestServiceState::NotInstalled && !S->HasInstaller())
-		{
-			AddTo(Row, AutopilotUI::Button(LOCTEXT("S_OpenSettings", "Open settings"), "Autopilot.Button", FOnClicked::CreateLambda([]() { ShowSettings(); return FReply::Handled(); }),
-				true, nullptr, bCompact));
-		}
-		Box->AddSlot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)[Row];
-	}
-	return Box;
-}
-
 // The steps ------------------------------------------------------------------------------------------------------
 
 TSharedRef<SWidget> SPlaytestPanel::MakeStepper()
@@ -4480,101 +4177,6 @@ void SPlaytestPanel::FollowLlmProvider()
 		}
 		LlmKeyProvider = Provider;
 	}
-}
-
-TSharedRef<SWidget> SPlaytestPanel::MakeAuraCard()
-{
-	const ESignInView View = SignInView();
-	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
-	const FText Name = LOCTEXT("SetupAura", "Sign in with Aura");
-	FLinearColor Outline = AutopilotColor::Rule();
-	switch (View)
-	{
-	case ESignInView::None:
-	{
-		if (bCreatingAccount)
-		{
-			// Create Account opened Aura's account creation page: once the account is made, Sign in as below
-			Outline = AutopilotColor::InfoLine();
-			Box->AddSlot().AutoHeight()[CardHead(Name, LOCTEXT("S_InBrowser", "In your browser"), EAutopilotTone::Info)];
-			Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-			[
-				AutopilotUI::Body(LOCTEXT("S_FinishCreating", "Finish creating your Aura account"), 15.f, AutopilotColor::Text(), true, EAutopilotFont::BodyMedium)
-			];
-			Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-			[
-				AutopilotUI::Body(LOCTEXT("S_CreatedThenSignIn", "Once you have created your account, sign in and start using Autopilot"), 13.f, AutopilotColor::Text3())
-			];
-			TSharedRef<SWrapBox> Row = ButtonRow();
-			AddTo(Row, AutopilotUI::Button(LOCTEXT("S_SignIn", "Sign in"), "Autopilot.Button.Primary", FOnClicked::CreateSP(this, &SPlaytestPanel::OnSetupSignIn)));
-			Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[Row];
-			break;
-		}
-		// Both in the browser, the Aura app installed or not: Aura's account creation page first, its sign-in second
-		// (the Aura app's own choice, OnSetupAuraApp, isn't offered)
-		Box->AddSlot().AutoHeight()[CardHead(Name)];
-		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-		[
-			AutopilotUI::Body(LOCTEXT("S_AuraText", "Autopilot is maintained by the developers behind Aura, the multiagent AI solution to Unreal and Unity game development. You can use your Aura subscription to run Autopilot. New users get free Aura credits."),
-				13.f, AutopilotColor::Text3())
-		];
-		TSharedRef<SWrapBox> Row = ButtonRow();
-		AddTo(Row, AutopilotUI::Button(LOCTEXT("S_CreateAccount", "Create Account"), "Autopilot.Button.Primary", FOnClicked::CreateSP(this, &SPlaytestPanel::OnSetupCreateAccount)));
-		AddTo(Row, AutopilotUI::Button(LOCTEXT("S_SignIn", "Sign in"), "Autopilot.Button.Quiet", FOnClicked::CreateSP(this, &SPlaytestPanel::OnSetupSignIn)));
-		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[Row];
-		break;
-	}
-	case ESignInView::SignedIn:
-	{
-		Outline = AutopilotColor::SuccessLine();
-		FString Email = B ? B->GetSignIn().Email : FString();
-		if (Email.IsEmpty() && B)
-		{
-			Email = B->GetAccount().Email;
-		}
-		Box->AddSlot().AutoHeight()[CardHead(Name, LOCTEXT("S_SignedIn", "Signed in"), EAutopilotTone::Success)];
-		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-		[
-			SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(8.f, 2.f))
-			+ SWrapBox::Slot().VAlign(VAlign_Bottom)
-			[
-				AutopilotUI::Body(LOCTEXT("S_SignedInAs", "Signed in as"), 12.f, AutopilotColor::Muted(), false)
-			]
-			+ SWrapBox::Slot().VAlign(VAlign_Bottom)
-			[
-				AutopilotUI::Body(Email.IsEmpty() ? LOCTEXT("S_YourAccount", "your Aura account") : Str(Email), 15.f, AutopilotColor::Text(), true, EAutopilotFont::BodyMedium)
-			]
-		];
-		TSharedRef<SWrapBox> Row = ButtonRow();
-		AddTo(Row, AutopilotUI::Button(LOCTEXT("S_Continue", "Continue"), "Autopilot.Button.Primary", FOnClicked::CreateLambda([this]()
-		{
-			SetupAccess = TEXT("aura");
-			SetupAccountWord = TEXT("AURA");
-			SetupError.Empty();
-			GoToServiceStep();
-			return FReply::Handled();
-		})));
-		AddTo(Row, AutopilotUI::Button(LOCTEXT("S_Another", "Use another account"), "Autopilot.Button.Quiet", FOnClicked::CreateLambda([this]()
-		{
-			BeginSignIn(true);
-			return FReply::Handled();
-		})));
-		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[Row];
-		break;
-	}
-	case ESignInView::Error:
-		Outline = AutopilotColor::RedLine();
-		Box->AddSlot().AutoHeight()[CardHead(Name, LOCTEXT("S_NotSignedIn", "Not signed in"), EAutopilotTone::Red)];
-		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[MakeSignInBody(false)];
-		break;
-	default:  // (preparing, waiting)
-		Outline = AutopilotColor::InfoLine();
-		Box->AddSlot().AutoHeight()[CardHead(Name, LOCTEXT("S_InBrowser", "In your browser"), EAutopilotTone::Info)];
-		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[MakeSignInBody(false)];
-		break;
-	}
-	return Card(Box, Outline);
 }
 
 TSharedRef<SWidget> SPlaytestPanel::MakeServiceStep()
@@ -4832,21 +4434,8 @@ FString SPlaytestPanel::SetupKey() const
 {
 	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
 	const FPlaytestAgentService* S = ServiceOf(B);
-	const ESignInView View = SignInView();
-	FString Key = FString::Printf(TEXT("%d|%d|%d|%d|%s|%s|%s|%s"), (int32)View, (int32)ServiceView(), SetupStep, PlaytestAura::IsInstalled() ? 1 : 0,
-		*SetupAccess, *ServiceUrlShown(), B && B->ManagesAgentService() ? TEXT("m") : TEXT(""), S && S->HasInstaller() ? TEXT("i") : TEXT(""));
-	if (bCreatingAccount)
-	{
-		Key += TEXT("|creating");
-	}
-	if (View == ESignInView::Preparing || View == ESignInView::Error)
-	{
-		Key += TEXT("|") + SignInLine();
-	}
-	if (B)
-	{
-		Key += TEXT("|") + B->GetSignIn().Url + TEXT("|") + B->GetSignIn().Email;
-	}
+	FString Key = FString::Printf(TEXT("%d|%d|%s|%s|%s|%s"), (int32)ServiceView(), SetupStep, *SetupAccess, *ServiceUrlShown(),
+		B && B->ManagesAgentService() ? TEXT("m") : TEXT(""), S && S->HasInstaller() ? TEXT("i") : TEXT(""));
 	if (S)
 	{
 		Key += TEXT("|") + S->GetProblem() + TEXT("|") + S->GetLogPath();
@@ -4856,10 +4445,6 @@ FString SPlaytestPanel::SetupKey() const
 
 void SPlaytestPanel::RebuildSetup()
 {
-	if (AuraCardBox.IsValid())
-	{
-		AuraCardBox->SetContent(MakeAuraCard());
-	}
 	if (ServiceStepBox.IsValid())
 	{
 		ServiceStepBox->SetContent(MakeServiceStep());
@@ -4868,42 +4453,16 @@ void SPlaytestPanel::RebuildSetup()
 
 FText SPlaytestPanel::SetupRecapAccount() const
 {
-	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	if (SetupAccountWord == TEXT("AURA APP"))
+	// Chosen now, or before (Decided later: what was chosen before stays)
+	if (SetupAccountWord == TEXT("LOCAL") || (SetupAccountWord.IsEmpty() && Prefs.Access == TEXT("own_keys")))
 	{
-		return LOCTEXT("S_RecapApp", "Aura app");
-	}
-	if (SetupAccountWord == TEXT("AURA"))
-	{
-		FString Email = B ? B->GetSignIn().Email : FString();
-		if (Email.IsEmpty() && B)
-		{
-			Email = B->GetAccount().Email;
-		}
-		return Email.IsEmpty() ? LOCTEXT("S_RecapAura", "Aura") : FText::Format(LOCTEXT("S_RecapAuraEmail", "Aura · {0}"), Str(Email));
-	}
-	if (SetupAccountWord == TEXT("BYOK"))
-	{
-		return LOCTEXT("S_RecapKeys", "BYOK");
-	}
-	// Decided later: what was chosen before stays
-	if (Prefs.Access == TEXT("aura"))
-	{
-		return GetDefault<UPlaytestSettings>()->bUseWithAura ? LOCTEXT("S_RecapApp", "Aura app") : LOCTEXT("S_RecapAura", "Aura");
-	}
-	if (Prefs.Access == TEXT("own_keys"))
-	{
-		return LOCTEXT("S_RecapKeys", "BYOK");
+		return LOCTEXT("S_RecapLocal", "Local agent");
 	}
 	return LOCTEXT("S_RecapLater", "Not chosen yet");
 }
 
 FText SPlaytestPanel::SetupRecapService() const
 {
-	if (SetupAccountWord == TEXT("AURA APP") || (SetupAccountWord.IsEmpty() && GetDefault<UPlaytestSettings>()->bUseWithAura))
-	{
-		return LOCTEXT("S_RecapServiceApp", "The Aura app runs it");
-	}
 	switch (ServiceView())
 	{
 	case EServiceView::Ready:
@@ -5024,14 +4583,10 @@ void SPlaytestPanel::OpenSetup()
 	SetupError.Empty();
 	bSetupServiceShown = false;
 	bSetupShare = Prefs.bShareData;
-	bConfirmSignOut = false;
-	bKeysShown = false;
-	bCreatingAccount = false;
 	PickedCodingAgent.Empty();
 	PickedLlmProvider.Empty();
 	SavedCodingAgent = PlaytestPreferences::ReadKey(TEXT("AUTOPILOT_AGENT"), KeysDir);
 	SavedLlmProvider = PlaytestPreferences::ReadKey(TEXT("AUTOPILOT_OPENCODE_PROVIDER"), KeysDir);
-	CancelSignIn();
 	if (UPlaytestSubsystem* B = UPlaytestSubsystem::Get())
 	{
 		B->RequestAccount();
@@ -5050,44 +4605,13 @@ void SPlaytestPanel::GoToServiceStep()
 	}
 }
 
-FReply SPlaytestPanel::OnSetupAuraApp()
-{
-	// The Aura app's agent service (Use with Aura): nothing to install or start, so step 2 is skipped
-	CancelSignIn();
-	SetupAccess = TEXT("aura");
-	SetupAccountWord = TEXT("AURA APP");
-	SetupError.Empty();
-	SetUseWithAura(true);
-	bSetupServiceShown = false;
-	SetupStep = StepPrivacy;
-	return FReply::Handled();
-}
-
-FReply SPlaytestPanel::OnSetupSignIn()
-{
-	// The sign-in is the user's own agent service's (it keeps it for the computer): not the Aura app's
-	SetupError.Empty();
-	SetUseWithAura(false);
-	BeginSignIn(false);
-	return FReply::Handled();
-}
-
-FReply SPlaytestPanel::OnSetupCreateAccount()
-{
-	// Aura's account creation page in the browser, and the card's next page: Sign in once the account is made
-	SetupError.Empty();
-	FPlatformProcess::LaunchURL(*PlaytestAura::SignUpUrl(KeysDir), nullptr, nullptr);
-	bCreatingAccount = true;
-	return FReply::Handled();
-}
-
 FReply SPlaytestPanel::OnSetupKeys()
 {
 	// The agent picked always (and OpenCode's provider); each key only when given (an empty one keeps its line), the LLM
 	// key under its provider's name
 	const FString Agent = SetupCodingAgent();
 	const FString Provider = SetupLlmProvider();
-	const TArray<TPair<FString, FString>> Keys = PlaytestPreferences::SetupKeys(TypeSafeKeyBox.IsValid() ? TypeSafeKeyBox->GetText().ToString() : FString(),
+	const TArray<TPair<FString, FString>> Keys = PlaytestPreferences::SetupKeys(FString(),
 		Agent, Provider, LlmKeyBox.IsValid() ? LlmKeyBox->GetText().ToString() : FString());
 	const FString Error = PlaytestPreferences::WriteKeys(Keys, KeysDir);  // (never shown or logged)
 	if (!Error.IsEmpty())
@@ -5100,16 +4624,12 @@ FReply SPlaytestPanel::OnSetupKeys()
 	{
 		SavedLlmProvider = Provider;  // (Claude Code's and Codex's leave OpenCode's as it was)
 	}
-	for (const TSharedPtr<SEditableTextBox>& Box : { TypeSafeKeyBox, LlmKeyBox })
+	if (LlmKeyBox.IsValid())
 	{
-		if (Box.IsValid())
-		{
-			Box->SetText(FText::GetEmpty());
-		}
+		LlmKeyBox->SetText(FText::GetEmpty());
 	}
-	CancelSignIn();
 	SetupAccess = TEXT("own_keys");
-	SetupAccountWord = TEXT("BYOK");
+	SetupAccountWord = TEXT("LOCAL");
 	SetupError.Empty();
 	SetUseWithAura(false);
 	GoToServiceStep();
@@ -5118,7 +4638,6 @@ FReply SPlaytestPanel::OnSetupKeys()
 
 FReply SPlaytestPanel::OnSetupSkip()
 {
-	CancelSignIn();
 	SetupAccess.Empty();
 	SetupAccountWord.Empty();
 	SetupError.Empty();
@@ -5156,13 +4675,7 @@ FReply SPlaytestPanel::OnSetupFinish()
 	SetupAccountWord.Empty();
 	SetupError.Empty();
 	bSetupServiceShown = false;
-	bSignInWanted = false;
-	bSignInSent = false;
 	UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	if (B)
-	{
-		B->ClearSignIn();
-	}
 	if (B && !B->WantsConnection() && !B->IsConnected())
 	{
 		B->Connect();
@@ -5435,26 +4948,17 @@ const FPlaytestAccount& SPlaytestPanel::ShownAccount() const
 
 FString SPlaytestPanel::AccountKey() const
 {
+	// (what the account card shows: the LLM key saved and the agent service's line)
 	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
 	const FPlaytestAgentService* S = ServiceOf(B);
-	FString Key = FString::Printf(TEXT("%d|%d|%d|%d|%s|%s|%d|%d"), GetDefault<UPlaytestSettings>()->bUseWithAura ? 1 : 0, bConfirmSignOut ? 1 : 0,
-		(int32)SignInView(), (int32)ServiceView(), *Prefs.Access, *ServiceUrlShown(), B && B->HasAccountFeature() ? 1 : 0, S && S->IsOurs() ? 1 : 0);
+	FString Key = FString::Printf(TEXT("%d|%s|%s|%d"), (int32)ServiceView(), *Prefs.Access, *ServiceUrlShown(), S && S->IsOurs() ? 1 : 0);
 	if (B || TestAccount.IsSet())
 	{
-		const FPlaytestAccount A = ShownAccount();
-		Key += FString::Printf(TEXT("|%d|%s|%s|%d|%s|%s|%s"), A.bKnown ? 1 : 0, *A.Mode, *A.Email, A.bSignedIn ? 1 : 0, *A.DecisionKey, *A.LlmKey,
-			B ? *B->GetSignIn().Url : TEXT(""));
-		Key += TEXT("|") + A.CodingAgent + TEXT("|") + A.LlmProvider;
-		Key += FString::Printf(TEXT("|%d|%.4f|%d|%s|%s"), A.Bill.bKnown ? 1 : 0, A.Bill.Usd, A.Bill.Runs, *A.Bill.From, *A.Bill.To);
-		Key += TEXT("|") + A.OutOfCredits + TEXT("|") + A.AddCreditsUrl;
+		Key += TEXT("|") + PlaytestAccount::SavedKeysLine(ShownAccount());
 	}
 	if (S)
 	{
 		Key += TEXT("|") + S->GetProblem();
-	}
-	if (bSignInWanted || bSignInSent)
-	{
-		Key += TEXT("|") + SignInLine();
 	}
 	return Key;
 }
@@ -5484,6 +4988,12 @@ void SPlaytestPanel::RebuildAccount()
 		[
 			RerunSetup
 		];
+	// The LLM key the agent service has, under the title ("" when none)
+	const FString Saved = PlaytestAccount::SavedKeysLine(ShownAccount());
+	if (!Saved.IsEmpty())
+	{
+		Body->InsertSlot(1).AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[AutopilotUI::Body(Str(Saved), 13.f, AutopilotColor::Text3())];
+	}
 	AccountBox->SetContent(Card(Body));
 }
 // -- Remove Autopilot from this computer -----------------------------------------------------------------------------
@@ -5555,7 +5065,7 @@ TSharedRef<SWidget> SPlaytestPanel::MakeRemoveSection()
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
 				[
-					AutopilotUI::Body(LOCTEXT("R_What", "Removes the agent service, your keys, your Aura sign-in and your setup choices, for every project."),
+					AutopilotUI::Body(LOCTEXT("R_What", "Removes the agent service, your keys and your setup choices, for every project."),
 						12.f, AutopilotColor::Text3())
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f).HAlign(HAlign_Left)
@@ -5675,7 +5185,6 @@ FReply SPlaytestPanel::OnRemove()
 		return FReply::Handled();
 	}
 	bConfirmRemove = false;
-	CancelSignIn();
 	bSetupOpen = false;
 	B->Disconnect();  // (and nothing connects again until Set up again: UPlaytestSubsystem::Connect)
 	if (bRemoveDeletesMemory)
