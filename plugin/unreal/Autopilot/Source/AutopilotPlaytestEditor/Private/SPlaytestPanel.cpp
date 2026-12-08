@@ -1414,7 +1414,7 @@ TSharedRef<SButton> SPlaytestPanel::MakeRerunSetup(const FName& Style)
 
 FText SPlaytestPanel::RerunSetupTip() const
 {
-	return CanChangeAccount() ? LOCTEXT("RerunSetupTip", "The first-run setup again: your account (Aura or BYOK), the agent service, your privacy settings")
+	return CanChangeAccount() ? LOCTEXT("RerunSetupTip", "The first-run setup again: the local agent, the agent service, your privacy settings")
 		: LOCTEXT("RunBusy", "Finish or stop the run first");
 }
 

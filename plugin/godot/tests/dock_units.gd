@@ -167,19 +167,9 @@ func press_gear() -> bool:
 	return false
 
 
-## The setup shows no keys card at all (while the sign-in gets ready, waits or needs the agent service): neither its
-## name nor its Show, nor its fields.
-func _no_keys_card() -> bool:
-	for b in dock._setup.find_children("*", "Button", true, false):
-		if b.text in ["Show", "Use my keys"] and b.is_visible_in_tree():
-			return false
-	return not "bring your own keys" in setup_text().to_lower()
-
-
 ## Step 1 left without choosing an account (step 1 has no button for it any more): on to step 3, access unchanged.
 func skip_account() -> void:
 	dock._setup.access = ""
-	dock._setup.use_aura = false
 	dock._setup._go(3)
 
 
@@ -270,8 +260,8 @@ func setup_text() -> String:
 
 ## The setup's Finish and, when it went on to step 4 (First run: the memory not known to have something), Skip: the
 ## dock's usual page.
-func finish(access := "", share := true, use_aura := false) -> void:
-	dock._on_setup_finished(access, share, use_aura)
+func finish(access := "", share := true) -> void:
+	dock._on_setup_finished(access, share)
 	if dock.onboarding:
 		dock.close_setup()
 
@@ -301,37 +291,28 @@ func run_checks() -> void:
 	dock._render()
 	check("setup shown in place of the rest", dock._setup.visible and not dock._body.visible)
 	var t := setup_text()
-	check("setup step 1: the Aura card, the BYOK card folded, no Decide later", "Welcome to Autopilot" in t
-		and "SIGN IN WITH AURA" in t and "Create Account" in t and "Sign in" in t
-		and "Autopilot is maintained by the developers behind Aura, the multiagent AI solution to Unreal and Unity game development. You can use your Aura subscription to run Autopilot. New users get free Aura credits." in t
-		and not "Billed to your Aura plan." in t and "BRING YOUR OWN KEYS (BYOK)" in t and "Show" in t
-		and not "DECISION PROVIDER API KEY" in t and not "Use my keys" in t and not "Decide later" in t, t)
-	check("Show opens the BYOK card", press(dock._setup, "Show"))
-	t = setup_text()
-	check("setup step 1", "Welcome to Autopilot" in t and "DECISION PROVIDER API KEY" in t and "CODING AGENT" in t
-		and "LLM PROVIDER API KEY" in t and "Use my keys" in t and "Hide" in t and not "Decide later" in t
-		and not "Not sure yet" in t and not "Choose how to run it" in t and not "learns your game" in t
-		and not "Leave empty" in t, t)
-	check("step 1: Bring your own keys (BYOK), no \"own API keys\"", "BRING YOUR OWN KEYS (BYOK)" in t and not "OWN API KEYS" in t.to_upper() and not _says_own_keys(dock._setup), t)
+	check("setup step 1: the local agent's card, no Aura, no decision key", "Welcome to Autopilot" in t
+		and "LOCAL AGENT SETUP" in t and "CODING AGENT" in t and "LLM PROVIDER API KEY" in t and "Continue" in t
+		and not "SIGN IN WITH AURA" in t and not "Create Account" in t and not "Sign in" in t and not "Aura" in t
+		and not "DECISION PROVIDER API KEY" in t and not "Decide later" in t and not "Not sure yet" in t
+		and not "Choose how to run it" in t and not "learns your game" in t and not "Leave empty" in t, t)
 	check("stepper: 1 ACCOUNT, 2 AGENT SERVICE, 3 PRIVACY SETTINGS", "1 ACCOUNT\n2 AGENT SERVICE\n3 PRIVACY SETTINGS" in t, t)
-	check("key placeholders", dock._setup._typesafe.placeholder_text == "Optional"
-		and dock._setup._llm_key.placeholder_text == "Optional")
+	check("key placeholder", dock._setup._llm_key.placeholder_text == "Optional")
 	check("the LLM provider dropdown, Anthropic picked", dock._setup._provider != null and dock._setup._provider.is_visible_in_tree()
 		and dock._setup._provider.selected == 0 and dock._setup._provider.get_item_text(0) == "Anthropic" and not dock._setup._provider.disabled)
 	check("the Coding Agent dropdown, OpenCode picked", dock._setup._agent != null and dock._setup._agent.is_visible_in_tree()
 		and dock._setup._agent.get_item_text(dock._setup._agent.selected) == "OpenCode" and not dock._setup._agent.disabled)
-	check("the order: decision key, Coding Agent, LLM key", "DECISION PROVIDER API KEY\nCODING AGENT\nLLM PROVIDER API KEY" in t, t)
+	check("the order: Coding Agent, LLM key", "CODING AGENT\nLLM PROVIDER API KEY" in t, t)
 	check("no design notes in the setup", not ("TIMED OUT" in t or "VARIANT" in t or "you@studio.com" in t or "STEP 1" in t
 		or "ONE PER CODING AGENT" in t or "LIST OPEN" in t or "ANY OF SIX" in t), t)
-	dock._setup._typesafe.text = "ts-key"
 	dock._setup._llm_key.text = ""
-	check("Use my keys", press(dock._setup, "Use my keys"))
-	check("BYOK: autopilot.env written (non-empty keys only, the agent and the provider)", FileAccess.get_file_as_string(Prefs.file(Prefs.ENV_FILE))
-		== "TYPESAFE_API_KEY=ts-key\nAUTOPILOT_AGENT=opencode\nAUTOPILOT_OPENCODE_PROVIDER=anthropic\n",
+	check("Continue", press(dock._setup, "Continue"))
+	check("local agent: autopilot.env written (the agent and the provider)", FileAccess.get_file_as_string(Prefs.file(Prefs.ENV_FILE))
+		== "AUTOPILOT_AGENT=opencode\nAUTOPILOT_OPENCODE_PROVIDER=anthropic\n",
 		FileAccess.get_file_as_string(Prefs.file(Prefs.ENV_FILE)).c_escape())
-	check("BYOK: step 2", dock._setup.step == 2 and dock._setup.access == "own_keys")
+	check("local agent: step 2", dock._setup.step == 2 and dock._setup.access == "own_keys")
 	t = setup_text()
-	check("stepper: 1 ACCOUNT · BYOK", "1 ACCOUNT · BYOK" in t, t)
+	check("stepper: 1 ACCOUNT · LOCAL", "1 ACCOUNT · LOCAL" in t, t)
 	check("step 2, the agent service not started here (headless): waiting for it, Continue disabled until connected", "Set up the agent service" in t
 		and "Waiting for the agent service: start it with autopilot serve." in t and not "runs the agent on this computer" in t
 		and _button_in(dock._setup, "Continue") != null and _button_in(dock._setup, "Continue").disabled, t)
@@ -371,12 +352,12 @@ func run_checks() -> void:
 	check("ready: the dock connects to it", fake.opened.size() == 1 and fake.opened[0] == Link.DEFAULT_URL and fake.want, fake.opened)
 	check("Continue", press(dock._setup, "Continue") and dock._setup.step == 3)
 	t = setup_text()
-	check("step 3: privacy settings, the recap", "PRIVACY SETTINGS" in t and "Share my runs to improve Autopilot" in t
-		and "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot." in t
+	check("step 3: privacy settings, the recap", "PRIVACY SETTINGS" in t and "Run recordings and memories stay on this computer." in t
+		and not "Share my runs to improve Autopilot" in t and not "Enabling this sends recordings" in t
 		and not "code export" in t and not "text export" in t and not "Ramen VR" in t and not "train" in t
-		and dock._setup.recap()[0] == "BYOK" and not "own API keys" in t and "\nReady\n" in t and "Back" in t, t)
+		and dock._setup.recap()[0] == "Local agent" and not "own API keys" in t and "\nReady\n" in t and "Back" in t, t)
 	check("step 3, the memory not known: Next, not Finish; the stepper's 4 FIRST RUN", "Next" in t and not "Finish" in t
-		and dock._setup.stepper_labels() == ["1 ACCOUNT · BYOK", "2 AGENT SERVICE", "3 PRIVACY SETTINGS", "4 FIRST RUN"], [t, dock._setup.stepper_labels()])
+		and dock._setup.stepper_labels() == ["1 ACCOUNT · LOCAL", "2 AGENT SERVICE", "3 PRIVACY SETTINGS", "4 FIRST RUN"], [t, dock._setup.stepper_labels()])
 	check("Back from step 3 goes to step 2", press(dock._setup, "Back") and dock._setup.step == 2)
 	press(dock._setup, "Continue")
 	dock._setup.share = false
@@ -441,114 +422,16 @@ func run_checks() -> void:
 		[dock.connect_buttons(), dock._link_btn.text])
 	check("Disconnected: not connected by itself again (only Reconnect does)", not fake.want and not dock._connect_when_ready)
 
-	# Sign in with Aura: the agent service is asked (aura_sign_in frames drive the card)
+	# the account: the welcome asks for it; the gear's Settings page shows the local agent
 	alive.yes = true
 	dock.service.state = "idle"
 	f = FileAccess.open(bj, FileAccess.WRITE)
 	f.store_string(announced)
 	f.close()
-	dock._open_setup()
-	dock._render()
 	var asked := welcome(["steer", "usage", "account"])
-	check("welcome with account: can sign in, and the dock asks for the account", bridge.can_sign_in() and asked == ["account"], asked)
-	check("Sign in", press(dock._setup, "Sign in"))
-	check("aura_sign_in sent", fake.sent == [{"type": "aura_sign_in"}], fake.sent)
-	t = setup_text()
-	check("preparing: getting ready (the agent service started, the browser next), no keys card",
-		"GETTING READY" in t and "Starting the agent service…" in t and "Finish signing in in your browser…" in t
-		and not "The first time" in t and _no_keys_card() and not "Available after you cancel" in t
-		and not "Use my keys" in t, t)
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "waiting", "url": "https://aura.example/auth/cli?c=1"})
-	t = setup_text()
-	check("waiting: finish in the browser, the url, Open again, Copy link, Cancel", "Finish signing in in your browser…" in t
-		and "https://aura.example/auth/cli?c=1" in t and "Open again" in t and "Copy link" in t and "Cancel" in t and "IN YOUR BROWSER" in t
-		and not "then choose Allow" in t and _no_keys_card() and not "Use my keys" in t, t)
-	check("waiting for a plain sign-in: nothing about the wrong account", not "wrong account" in t, t)
-	check("Cancel", press(dock._setup, "Cancel") and fake.types()[-1] == "aura_sign_in_cancel" and dock.sign_in.is_empty())
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "error", "reason": "cancelled", "message": "x"})
-	t = setup_text()
-	check("cancelled: nothing shown, the choices back (the keys card too, folded)", dock.sign_in.is_empty()
-		and "Create Account" in t and "BRING YOUR OWN KEYS (BYOK)" in t and "Show" in t, t)
-	# Create Account: Aura's account creation page in the browser (not the agent service's), then its next page: Sign in
-	fake.sent.clear()
-	var opened_urls := []
-	dock._setup.open_url = func(u: String): opened_urls.append(u)
-	check("Create Account: Aura's account creation page opened, nothing asked of the agent service",
-		press(dock._setup, "Create Account") and opened_urls.size() == 1 and opened_urls[0].ends_with("/auth/signup?src=autopilot") and fake.sent.is_empty(),
-		[opened_urls, fake.sent])
-	t = setup_text()
-	var sign_in_buttons := []
-	for b in dock._setup.find_children("*", "Button", true, false):
-		if b.text == "Sign in" and b.is_visible_in_tree():
-			sign_in_buttons.append(str(b.theme_type_variation))
-	check("Create Account's next page: finish creating, then Sign in (the primary); no Create Account",
-		"Finish creating your Aura account" in t and "Once you have created your account, sign in and start using Autopilot" in t
-		and "IN YOUR BROWSER" in t and not "Create Account" in t and sign_in_buttons == ["AutopilotPrimary"], [sign_in_buttons, t])
-	check("its Sign in: the sign-in as ever", press(dock._setup, "Sign in") and fake.sent == [{"type": "aura_sign_in"}]
-		and not dock._setup.creating_account, fake.sent)
-	dock.cancel_sign_in()
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "error", "reason": "cancelled", "message": "x"})
-	check("cancelled after it: the two choices again", "Create Account" in setup_text(), setup_text())
-	# the account creation page's server: autopilot.env's, else the download's settings.env, else Aura's
-	var signup_dir := OS.get_user_data_dir().path_join("signup_url_test")
-	DirAccess.make_dir_recursive_absolute(signup_dir)
-	var signup_env := signup_dir.path_join("autopilot.env")
-	var server_said := [Prefs.sign_up_url(signup_dir, signup_env)]
-	FileAccess.open(signup_dir.path_join("settings.env"), FileAccess.WRITE).store_string("AUTOPILOT_AURA_SERVER=https://beta.example/\n")
-	server_said.append(Prefs.sign_up_url(signup_dir, signup_env))
-	FileAccess.open(signup_env, FileAccess.WRITE).store_string("AUTOPILOT_AURA_SERVER=https://own.example\n")
-	server_said.append(Prefs.sign_up_url(signup_dir, signup_env))
-	check("the account creation page: Aura's, the download's, autopilot.env's", server_said == ["https://app.tryaura.dev/auth/signup?src=autopilot",
-		"https://beta.example/auth/signup?src=autopilot", "https://own.example/auth/signup?src=autopilot"], server_said)
-	for signup_file in ["autopilot.env", "settings.env"]:
-		DirAccess.remove_absolute(signup_dir.path_join(signup_file))
-	DirAccess.remove_absolute(signup_dir)
-	dock.sign_in = {"state": "no_installer"}
-	dock._setup.refresh()
-	t = setup_text()
-	check("agent service needed: no keys card, Try again, Cancel", "AGENT SERVICE NEEDED" in t and _no_keys_card()
-		and "Try again" in t and "Cancel" in t, t)
-	dock.sign_in = {}
-	dock._setup.refresh()
-	for case in [["denied", "Sign-in was cancelled in the browser."], ["timeout", "Nothing came back from the browser in 5 minutes."],
-			["unreachable", "Couldn’t reach Aura. Check your connection and try again."], ["refused", "Aura refused: your plan has ended."]]:
-		dock.begin_sign_in()
-		bridge._on_brain_frame({"type": "aura_sign_in", "state": "error", "reason": case[0], "message": "Aura refused: your plan has ended."})
-		t = setup_text()
-		check("error %s: one plain line, Try again" % case[0], case[1] in t and "Try again" in t and "NOT SIGNED IN" in t, t)
-	fake.sent.clear()
-	check("Try again asks again", press(dock._setup, "Try again") and fake.types() == ["aura_sign_in"], fake.sent)
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "signed_in", "email": "dev@example.org"})
-	t = setup_text()
-	check("signed in: as who, Continue, Use another account", "Signed in as" in t and "dev@example.org" in t and "Continue" in t
-		and "Use another account" in t and "SIGNED IN" in t and not "Runs use" in t, t)
-	check("signed in: the keys card folded, Bring your own keys (BYOK) [Show]", "BRING YOUR OWN KEYS (BYOK)" in t
-		and "Show" in t and not "Use my keys" in t, t)
-	fake.sent.clear()
-	check("Use another account: signed out, then signed in again, asking for the account", press(dock._setup, "Use another account")
-		and fake.sent == [{"type": "aura_sign_out"}, {"type": "aura_sign_in", "another_account": true}], fake.sent)
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "waiting", "url": "https://aura.example/auth/cli?c=3"})
-	t = setup_text()
-	check("waiting for another account: what to do if the page shows the wrong account",
-		"If the page shows the wrong account, sign out of Aura in your browser, then open the sign-in page again." in t
-		and "Open again" in t, t)
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "signed_in", "email": "dev@example.org"})
-	dock.service.state = "ready"
-	dock.service.url = url
-	press(dock._setup, "Continue")
-	t = setup_text()
-	check("Continue: step 2, Aura", dock._setup.step == 2 and dock._setup.access == "aura" and not dock._setup.use_aura and "1 ACCOUNT · AURA" in t, t)
-	check("step 2 ready: starts with the editor", "Starts with your editor" in t and not "It uses your Aura sign-in" in t, t)
-	press(dock._setup, "Continue")
-	check("recap: Aura and the email", "Aura · dev@example.org" in setup_text(), setup_text())
-	# (the account frame sent at the sign-in, before Finish wrote access "aura": the agent service said "none")
-	bridge._on_brain_frame({"type": "account", "mode": "none", "signed_in": false, "keys": {}})
-	fake.sent.clear()
-	press(dock._setup, "Next")
-	check("Aura in the browser: access aura, Use with Aura off", Prefs.load_preferences().get("access") == "aura" and not dock._with_aura(), Prefs.load_preferences())
-	check("Next asks for the account again (the one sent at the sign-in is stale)", "account" in fake.types(), fake.sent)
-	press(dock._setup, "Skip")
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}})
+	check("welcome with account: the dock asks for the account", asked == ["account"], asked)
+	bridge._on_brain_frame({"type": "account", "mode": "own_keys", "signed_in": false,
+		"keys": {"decision": null, "llm": "••••3c2e"}, "coding_agent": "codex", "llm_provider": "openai"})
 	fake.sent.clear()
 	check("the gear opens the Settings page and asks for the account; it shows on", press_gear() and dock._settings_page.visible
 		and fake.types() == ["account"] and dock._gears.all(func(b): return b.button_pressed and b.theme_type_variation.begins_with("AutopilotOn")),
@@ -556,58 +439,17 @@ func run_checks() -> void:
 	check("the gear: an icon, no text, its tooltip Settings", dock._gears.size() == 2
 		and dock._gears.all(func(g): return g.text == "" and g.icon != null and g.tooltip_text == "Settings"))
 	t = _texts(dock._settings_page)
-	check("after Finish the Settings page shows the account signed in", "AURA" in t and "dev@example.org" in t
-		and not "billed to your Aura plan" in t and not "NOT SET UP" in t and not "SIGNED OUT" in t, t)
+	check("the Settings page shows the local agent", "LOCAL AGENT" in t and "Local agent setup" in t and "Codex (OpenAI) ••••3c2e" in t
+		and not "AURA" in t.to_upper() and not "NOT SET UP" in t and not "SIGNED OUT" in t and not "Sign out" in t, t)
 	check("the gear again: the Settings page closed, the gear off", press_gear() and not dock._settings_page.visible
 		and dock._gears.all(func(b): return not b.button_pressed and b.theme_type_variation.begins_with("AutopilotQuiet")))
 	t = _texts(dock._footer)
 	check("the footer: no Rerun setup nor Settings (the gear, and the Settings page's Rerun setup), no account chip",
 		not "Rerun setup" in t and not "SETTINGS" in t
-		and "Reset memory…" in t and not "dev@example.org" in t and not _says_own_keys(dock._footer) and not "SIGN IN" in t.to_upper(), t)
+		and "Reset memory…" in t and not _says_own_keys(dock._footer) and not "SIGN IN" in t.to_upper(), t)
 	fake.sent.clear()
 	dock._open_setup()
 	check("Rerun setup asks for the account", fake.types() == ["account"], fake.sent)
-	finish("", true)
-	fake.sent.clear()
-
-	# the connection lost during a sign-in: the agent service coming back shown meanwhile, the sign-in asked again once
-	# back (the agent service keeps it going), or signed in while away (the account frame says so)
-	dock._open_setup()
-	dock._render()
-	fake.sent.clear()
-	press(dock._setup, "Sign in")
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "waiting", "url": "https://aura.example/auth/cli?c=2"})
-	bridge._on_brain_frame({"type": "account", "mode": "none", "signed_in": false, "keys": {}})
-	check("an account frame on the same connection: the sign-in not asked again", fake.types() == ["aura_sign_in"], fake.sent)
-	unwelcome()
-	dock._tick_sign_in()
-	t = setup_text()
-	check("lost mid-sign-in: getting ready again, not the gone page", dock.sign_in.get("state") == "preparing" and "GETTING READY" in t
-		and not "https://aura.example/auth/cli?c=2" in t and not "Open again" in t, [dock.sign_in, t])
-	welcome(["steer", "usage", "account"])
-	dock._tick_sign_in()
-	check("back, before its account frame: nothing asked yet", fake.sent.is_empty(), fake.sent)
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "signed_in": true, "keys": {}})  # (the Aura app running: no email)
-	check("back: the sign-in asked again", fake.types() == ["aura_sign_in"], fake.sent)
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "signed_in": true, "keys": {}})
-	check("asked once", fake.types() == ["aura_sign_in"], fake.sent)
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "waiting", "url": "https://aura.example/auth/cli?c=2"})
-	check("its page shown again", "https://aura.example/auth/cli?c=2" in setup_text(), setup_text())
-	unwelcome()
-	dock._tick_sign_in()
-	welcome(["steer", "usage", "account"])
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}})
-	check("signed in while away: signed in, nothing asked", fake.sent.is_empty() and dock.sign_in.get("state") == "signed_in"
-		and dock.sign_in.get("email") == "dev@example.org" and "Signed in as" in setup_text(), [fake.sent, dock.sign_in])
-	dock.begin_sign_in()
-	check("asked again", fake.types() == ["aura_sign_in"], fake.sent)
-	fake.sent.clear()
-	dock._open_setup()  # (the sign-in let go)
-	unwelcome()
-	welcome(["steer", "usage", "account"])
-	bridge._on_brain_frame({"type": "account", "mode": "none", "signed_in": false, "keys": {}})
-	check("a sign-in let go isn't asked again", not "aura_sign_in" in fake.types(), fake.sent)
-	bridge.account = {"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}}
 	finish("", true)
 	fake.sent.clear()
 
@@ -661,36 +503,6 @@ func run_checks() -> void:
 	dock._on_result({"verdict": "confirmed", "reason": "It opens."}, "")  # (as the bridge's result does: no files written)
 	fake.sent.clear()
 
-	# an agent service too old to sign in
-	unwelcome()
-	dock._open_setup()
-	dock._render()
-	welcome(["steer"])
-	fake.sent.clear()
-	press(dock._setup, "Sign in")
-	check("an agent service without account: update it", "can’t sign in to Aura" in setup_text() and not "aura_sign_in" in fake.types(), setup_text())
-	unwelcome()
-
-	# the Aura app installed or not: Create Account the primary, then Sign in (quiet); no Use Aura app
-	var app := Prefs.settings_base().path_join("Programs").path_join("aura-client").path_join("Aura.exe")
-	for installed in ([false, true] if OS.get_name() == "Windows" else [false]):
-		if installed:
-			DirAccess.make_dir_recursive_absolute(app.get_base_dir())
-			FileAccess.open(app, FileAccess.WRITE).close()
-		dock._open_setup()
-		dock._render()
-		t = setup_text()
-		check("the Aura card (Aura app %s)" % installed, "Create Account" in t and "Sign in" in t and not "Use Aura app" in t
-			and not "AURA APP FOUND" in t and "New users get free Aura credits." in t, t)
-		var aura_buttons := []
-		for b in dock._setup.find_children("*", "Button", true, false):
-			if b.text in ["Create Account", "Sign in", "Use Aura app", "Sign in with browser"]:
-				aura_buttons.append([b.text, str(b.theme_type_variation)])
-		check("Create Account the primary, then Sign in (quiet) (Aura app %s)" % installed, aura_buttons
-			== [["Create Account", "AutopilotPrimary"], ["Sign in", "AutopilotQuiet"]], aura_buttons)
-		if installed:
-			DirAccess.remove_absolute(app)
-
 	# no account chosen at step 1 (skip_account): access unchanged
 	dock._open_setup()
 	dock._render()
@@ -700,7 +512,7 @@ func run_checks() -> void:
 	check("Back from step 3 without step 2: step 1", dock._setup.step == 1)
 	skip_account()
 	press(dock._setup, "Next")
-	check("no account chosen keeps the access", Prefs.load_preferences().get("access") == "aura")
+	check("no account chosen keeps the access", Prefs.load_preferences().get("access") == "own_keys", Prefs.load_preferences())
 	press(dock._setup, "Skip")
 
 	# step 4, First run: an Explore run offered when the game's memory is empty (Explore and finish, Skip and finish),
@@ -807,7 +619,6 @@ func run_checks() -> void:
 	dock._open_setup()
 	dock._render()
 	var su = dock._setup
-	press(su, "Show")  # (the BYOK card opened: it opens folded)
 	check("provider: no account frame, autopilot.env says openai: OpenAI", su._provider.selected == 1, su._provider.selected)
 	bridge.account = {"type": "account", "mode": "own_keys", "signed_in": false, "keys": {}, "llm_provider": "anthropic"}
 	su.refresh()
@@ -826,13 +637,11 @@ func run_checks() -> void:
 	dock._open_setup()
 	dock._render()
 	su = dock._setup
-	press(su, "Show")  # (the BYOK card opened: it opens folded)
 	check("provider: nothing says: Anthropic", su._provider.selected == 0, su._provider.selected)
 	check("provider dropdown: the six providers in order, its tooltip", range(su._provider.item_count).map(func(i): return su._provider.get_item_text(i))
 		== ["Anthropic", "OpenAI", "OpenCode Zen", "OpenRouter", "DeepSeek", "Gemini"] and su._provider.tooltip_text == "LLM provider")
 	check("agent dropdown: Claude Code, Codex, OpenCode", range(su._agent.item_count).map(func(i): return su._agent.get_item_text(i))
 		== ["Claude Code", "Codex", "OpenCode"])
-	check("the decision key's placeholder unchanged", su._typesafe.placeholder_text == "Optional")
 	su._provider.select(1)
 	su._provider.item_selected.emit(1)
 	check("picking OpenAI: picked, the key's placeholder just Optional", su.llm_provider == "openai" and su._llm_key.placeholder_text == "Optional",
@@ -848,23 +657,21 @@ func run_checks() -> void:
 	su._provider.select(1)
 	su._provider.item_selected.emit(1)
 	Prefs.write_atomic(env, "KEEP=me\nANTHROPIC_API_KEY=an-old\nTYPESAFE_API_KEY=ts-old\n")
-	su._typesafe.text = ""
 	su._llm_key.text = " sk-oa "
-	check("Use my keys with OpenAI", press(su, "Use my keys") and su.step == 2 and su.access == "own_keys")
+	check("Use my keys with OpenAI", press(su, "Continue") and su.step == 2 and su.access == "own_keys")
 	check("OpenAI: AUTOPILOT_AGENT=opencode, AUTOPILOT_OPENCODE_PROVIDER=openai and OPENAI_API_KEY written, the Anthropic and decision keys kept",
 		FileAccess.get_file_as_string(env) == "KEEP=me\nANTHROPIC_API_KEY=an-old\nTYPESAFE_API_KEY=ts-old\nAUTOPILOT_AGENT=opencode\nAUTOPILOT_OPENCODE_PROVIDER=openai\nOPENAI_API_KEY=sk-oa\n",
 		FileAccess.get_file_as_string(env).c_escape())
 	check("Use my keys clears the fields", su.step == 2 and dock._setup._llm_key == null)
 	press(su, "Back")
-	check("Back: step 1, the fields empty, OpenAI still picked", su.step == 1 and su._llm_key.text == "" and su._typesafe.text == ""
+	check("Back: step 1, the fields empty, OpenAI still picked", su.step == 1 and su._llm_key.text == ""
 		and su._provider.selected == 1, [su.step, su._provider.selected])
 	su._provider.select(0)
 	su._provider.item_selected.emit(0)
-	check("Anthropic with the key empty: the provider written all the same, the keys kept", press(su, "Use my keys")
+	check("Anthropic with the key empty: the provider written all the same, the keys kept", press(su, "Continue")
 		and FileAccess.get_file_as_string(env) == "KEEP=me\nANTHROPIC_API_KEY=an-old\nTYPESAFE_API_KEY=ts-old\nAUTOPILOT_AGENT=opencode\nAUTOPILOT_OPENCODE_PROVIDER=anthropic\nOPENAI_API_KEY=sk-oa\n",
 		FileAccess.get_file_as_string(env).c_escape())
 	dock._open_setup()
-	press(dock._setup, "Show")  # (the BYOK card opened: it opens folded)
 	check("Setup… again: the pick forgotten, preselected (the account frame's)", dock._setup.llm_provider == "" and dock._setup.coding_agent == ""
 		and dock._setup.step == 1 and dock._setup._provider.selected == 0)
 
@@ -876,7 +683,6 @@ func run_checks() -> void:
 	dock._open_setup()
 	dock._render()
 	su = dock._setup
-	press(su, "Show")  # (the BYOK card opened: it opens folded)
 	check("agent: no account frame, autopilot.env says codex: Codex, OpenAI locked", su._agent.selected == 1 and su._provider.selected == 1
 		and su._provider.disabled, [su._agent.selected, su._provider.selected, su._provider.disabled])
 	bridge.account = {"type": "account", "mode": "own_keys", "signed_in": false, "keys": {}, "coding_agent": "claude", "llm_provider": "anthropic"}
@@ -937,9 +743,8 @@ func run_checks() -> void:
 	su._agent.select(0)
 	su._agent.item_selected.emit(0)
 	Prefs.write_atomic(env, "KEEP=me\nAUTOPILOT_AGENT=codex\nAUTOPILOT_OPENCODE_PROVIDER=openrouter\nOPENAI_API_KEY=oa-old\n")
-	su._typesafe.text = ""
 	su._llm_key.text = "an-new"
-	check("Use my keys with Claude Code", press(su, "Use my keys") and su.step == 2 and su.access == "own_keys")
+	check("Use my keys with Claude Code", press(su, "Continue") and su.step == 2 and su.access == "own_keys")
 	check("Claude Code: AUTOPILOT_AGENT=claude, ANTHROPIC_API_KEY written, OpenCode's provider and the OpenAI key kept",
 		FileAccess.get_file_as_string(env) == "KEEP=me\nAUTOPILOT_AGENT=claude\nAUTOPILOT_OPENCODE_PROVIDER=openrouter\nOPENAI_API_KEY=oa-old\nANTHROPIC_API_KEY=an-new\n",
 		FileAccess.get_file_as_string(env).c_escape())
@@ -947,7 +752,7 @@ func run_checks() -> void:
 	check("Back: Claude Code still picked, Anthropic locked", su._agent.selected == 0 and su._provider.selected == 0 and su._provider.disabled)
 	su._agent.select(1)
 	su._agent.item_selected.emit(1)
-	check("Codex with the key empty: AUTOPILOT_AGENT=codex, the keys and OpenCode's provider kept", press(su, "Use my keys")
+	check("Codex with the key empty: AUTOPILOT_AGENT=codex, the keys and OpenCode's provider kept", press(su, "Continue")
 		and FileAccess.get_file_as_string(env) == "KEEP=me\nAUTOPILOT_AGENT=codex\nAUTOPILOT_OPENCODE_PROVIDER=openrouter\nOPENAI_API_KEY=oa-old\nANTHROPIC_API_KEY=an-new\n",
 		FileAccess.get_file_as_string(env).c_escape())
 	press(su, "Back")
@@ -956,11 +761,10 @@ func run_checks() -> void:
 	su._provider.select(2)
 	su._provider.item_selected.emit(2)
 	su._llm_key.text = "oc-zen"
-	check("OpenCode with OpenCode Zen: AUTOPILOT_AGENT=opencode, AUTOPILOT_OPENCODE_PROVIDER=opencode, OPENCODE_API_KEY", press(su, "Use my keys")
+	check("OpenCode with OpenCode Zen: AUTOPILOT_AGENT=opencode, AUTOPILOT_OPENCODE_PROVIDER=opencode, OPENCODE_API_KEY", press(su, "Continue")
 		and FileAccess.get_file_as_string(env) == "KEEP=me\nAUTOPILOT_AGENT=opencode\nAUTOPILOT_OPENCODE_PROVIDER=opencode\nOPENAI_API_KEY=oa-old\nANTHROPIC_API_KEY=an-new\nOPENCODE_API_KEY=oc-zen\n",
 		FileAccess.get_file_as_string(env).c_escape())
 	dock._open_setup()
-	press(dock._setup, "Show")  # (the BYOK card opened: it opens folded)
 	check("Setup… again: the agent pick forgotten, preselected (the account frame's: Codex)", dock._setup.coding_agent == ""
 		and dock._setup._agent.selected == 1 and dock._setup._provider.disabled)
 	su._llm_key.text = "oa-typed"
@@ -995,26 +799,19 @@ func run_checks() -> void:
 	check("Settings page shown", dock._settings_page.visible and not dock._run_page.visible)
 	t = _texts(dock._settings_page)
 	check("Settings page: its head, Back to runs", t.begins_with("Settings\n") and "Back to runs" in t and not "‹ BACK" in t, t)
-	check("Settings page: this project's runs (no selected run, no token tables), data sharing", not "SELECTED RUN" in t and not "THIS RUN" in t
+	check("Settings page: this project's runs (no selected run, no token tables), run data kept here", not "SELECTED RUN" in t and not "THIS RUN" in t
 		and "THIS PROJECT · 1 RUN" in t and "TIME\nPROMPT\nBILLED" in t and "Verify that the gate opens" in t
-		and not "m1" in t and not "1,500" in t and not "CALLS" in t and "SHARE RUNS TO IMPROVE AUTOPILOT" in t
-		and not "Ramen" in t and not "code export" in t
-		and "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot." in t
-		and SettingsPage.SHARING == CONSENT
+		and not "m1" in t and not "1,500" in t and not "CALLS" in t and "RUN DATA" in t
+		and "Run recordings and memories stay on this computer." in t and "Data sharing off" in t
+		and not "SHARE RUNS TO IMPROVE AUTOPILOT" in t and not "Ramen" in t and not "code export" in t
+		and not "Enabling this sends recordings" in t
 		and not "A change applies from the next connection" in t, t)
 	check("Settings page: Billed by Aura $0.59 for the project, $0.59 on the run's row",
 		t.count("$0.59") == 2 and "Billed by Aura\n$0.59" in t, t)
-	var box: CheckBox = dock._settings_page.find_children("*", "CheckBox", true, false)[0]
-	check("sharing box shows preferences.json", box.button_pressed == false)
-	check("sharing box: the switch says Data sharing off, 8 px to its right, its tooltip the plate's title",
-		box.text == "Data sharing off" and box.get_theme_constant("h_separation") == HT.px(8)
-		and box.tooltip_text == "Share runs to improve Autopilot", [box.text, box.tooltip_text])
-	check("Settings: Sharing, Claude Code & Codex plates: title, subtitle, then the control",
-		_setting_plate(dock._settings_page, "Share runs to improve Autopilot", SettingsPage.SHARING, "CheckBox")
-		and _setting_plate(dock._settings_page, SettingsPage.ASSISTANTS_TITLE, SettingsPage.ASSISTANTS_INTRO, "Button"))
-	box.button_pressed = true
-	check("sharing box: toggled on, it says Data sharing on", box.text == "Data sharing on", box.text)
-	check("sharing box writes share_data", Prefs.load_preferences().get("share_data") == true and Prefs.load_preferences().get("access") == "own_keys")
+	check("Settings: no sharing switch", not dock._settings_page.find_children("*", "CheckBox", true, false).any(
+		func(b): return b.text in ["Data sharing on", "Data sharing off"]))
+	check("Settings: the Claude Code & Codex plate: title, subtitle, then the control",
+		_setting_plate(dock._settings_page, SettingsPage.ASSISTANTS_TITLE, SettingsPage.ASSISTANTS_INTRO, "Button"))
 	# the Research agent switch: preferences.json research_agent, written only when flipped; not chosen, it shows what the
 	# agent service then does: on, through the Aura app's (Use with Aura) and this plugin's own (signed in to Aura or on
 	# the user's own keys) alike
@@ -1050,19 +847,19 @@ func run_checks() -> void:
 	check("research switch: shown, not chosen (no research_agent in preferences.json)", not Prefs.load_preferences().has("research_agent"),
 		Prefs.load_preferences())
 	var hello := _editor_hello()
-	check("the editor's hello: no research while not chosen, share there", not hello.has("research") and hello.get("share") == true, hello)
+	check("the editor's hello: no research while not chosen, share off", not hello.has("research") and hello.get("share") == false, hello)
 	research = _research_switch()
 	research.button_pressed = false
 	check("research switch: flipped off with Use with Aura on, it says Research agent off", research.text == "Research agent off", research.text)
 	var rp := Prefs.load_preferences()
 	check("research switch: research_agent false saved, merged (sharing and access kept)",
-		typeof(rp.get("research_agent")) == TYPE_BOOL and rp.research_agent == false and rp.get("share_data") == true
+		typeof(rp.get("research_agent")) == TYPE_BOOL and rp.research_agent == false and rp.get("share_data") == false
 		and rp.get("access") == "aura", rp)
 	check("research switch: the choice beats the default with Use with Aura: off", not _research_switch().button_pressed
 		and _research_switch().text == "Research agent off", _research_switch().text)
 	hello = _editor_hello()
 	check("the editor's hello: research false once chosen, next to share", hello.get("research") == false and hello.has("research")
-		and hello.get("share") == true, hello)
+		and hello.get("share") == false, hello)
 	dock._set_meta("use_with_aura", false)
 	dock._render_usage()
 	check("research switch: the choice kept with Use with Aura off: off", not _research_switch().button_pressed
@@ -1101,18 +898,14 @@ func run_checks() -> void:
 	check("Time limit: one saved that isn't a number reads as the default", dock.time_limit() == 30)
 	dock._set_meta("time_limit_minutes", 45)
 
-	# the Account corner, from the account frames
+	# the Account corner, from the account frames: the local agent and the LLM key saved for it
 	bridge.account = {}  # (none came yet from this agent service)
 	dock._render_usage()
 	t = _texts(dock._settings_page)
-	check("account corner: BYOK from preferences, no frame yet: just the tag and the buttons", "BYOK" in t and not "OWN KEYS" in t and not _says_own_keys(dock._settings_page)
+	check("account corner: no frame yet: the local agent, Rerun setup", "LOCAL AGENT" in t and "Local agent setup" in t
+		and not "BYOK" in t and not "OWN KEYS" in t and not _says_own_keys(dock._settings_page)
 		and not "Keys are read" in t and not "Saved on this computer" in t and "Rerun setup" in t, t)
 	welcome(["account"])
-	bridge._on_brain_frame({"type": "account", "mode": "own_keys", "signed_in": false, "keys": {"decision": "••••a91f", "llm": "••••3c2e"}})
-	t = _texts(dock._settings_page)
-	check("account corner: BYOK, their endings", "BYOK" in t and not "own API keys" in t and not "Billing period" in t
-		and "Saved on this computer: Decision provider ••••a91f · OpenCode (Anthropic) ••••3c2e" in t and "Your own keys" in t and "Rerun setup" in t
-		and not "Sign out" in t and not "LLM provider" in t, t)
 	for case in [["opencode", "anthropic", "OpenCode (Anthropic)"], ["opencode", "openai", "OpenCode (OpenAI)"],
 			["opencode", "opencode", "OpenCode (OpenCode Zen)"], ["opencode", "openrouter", "OpenCode (OpenRouter)"],
 			["opencode", "deepseek", "OpenCode (DeepSeek)"], ["opencode", "google", "OpenCode (Gemini)"],
@@ -1125,36 +918,22 @@ func run_checks() -> void:
 			af.llm_provider = case[1]
 		bridge._on_brain_frame(af)
 		t = _texts(dock._settings_page)
-		check("account corner: BYOK with coding_agent %s, llm_provider %s" % [case[0], case[1]],
-			("Saved on this computer: Decision provider ••••a91f · %s ••••3c2e" % case[2]) in t, t)
-	bridge._on_brain_frame({"type": "account", "mode": "own_keys", "signed_in": false, "keys": {"decision": null, "llm": "••••9b7d"},
-		"coding_agent": "codex", "llm_provider": "openai"})
-	t = _texts(dock._settings_page)
-	check("account corner: BYOK, no decision key: the LLM key alone", "Saved on this computer: Codex (OpenAI) ••••9b7d" in t
-		and not "Decision provider" in t, t)
+		check("account corner: coding_agent %s, llm_provider %s" % [case[0], case[1]],
+			("Saved on this computer: %s ••••3c2e" % case[2]) in t and not "Decision provider" in t and not "Sign out" in t, t)
 	bridge._on_brain_frame({"type": "account", "mode": "own_keys", "signed_in": false, "keys": {"decision": "••••a91f", "llm": null},
 		"coding_agent": "opencode", "llm_provider": "openai"})
 	t = _texts(dock._settings_page)
-	check("account corner: BYOK, no LLM key: no agent shown", "Saved on this computer: Decision provider ••••a91f" in t
-		and not "Coding Agent" in t, t)
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {"decision": null, "llm": null}})
-	t = _texts(dock._settings_page)
-	check("account corner: Aura, the email, the agent service, Sign out (no billed note, no bill: null)", "AURA" in t and "dev@example.org" in t
-		and not "billed to your Aura plan" in t and not "Billing period" in t and "\nAgent service: running\n" in t and not "started by" in t
-		and "Sign out" in t and "Rerun setup" in t, t)
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {},
-		"bill": {"usd": 12.34, "runs": 38, "from": "2026-10-01", "to": "2026-10-31"}})
-	t = _texts(dock._settings_page)
-	check("account corner: the billing period, its dates and amount (in mono)", "Billing period (Oct 1 – Oct 31):\n$12.34 USD" in t
-		and not "38 runs" in t, t)
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}, "bill": null})
-	check("account corner: bill null, no line", not "Billing period" in _texts(dock._settings_page))
-	# out of Aura credits: Aura's words over the composer's box and on the account card, Add credits when Aura names a page
+	check("account corner: no LLM key: nothing saved shown", not "Saved on this computer" in t and "Local agent setup" in t, t)
+	# an Aura account frame from an older agent service: the same local card, no email, bill, credits or Sign out
 	check("no out_of_credits (an older agent service): no notice over the box", not dock._c_credits.visible and dock.out_of_credits().is_empty())
 	var broke := "Your team is out of Aura credits. Add credits at https://aura.example/account/pricing to keep playtesting."
 	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {},
 		"bill": {"usd": 12.34, "runs": 38, "from": "2026-10-01", "to": "2026-10-31"},
 		"out_of_credits": {"message": broke, "url": "https://aura.example/account/pricing"}})
+	t = _texts(dock._settings_page)
+	check("account corner: an Aura frame: the local card, no email, bill, credits or Sign out", "Local agent setup" in t
+		and not "dev@example.org" in t and not "Billing period" in t and not broke in t and not "Add credits" in t
+		and not "Sign out" in t and not "SIGNED OUT" in t and "Rerun setup" in t, t)
 	var prompt_box: Control = dock._c_prompt.get_parent().get_parent()
 	check("out of credits: Aura's words in red, directly over the box, Add credits", dock._c_credits.visible
 		and dock._c_credits_text.text == broke and dock._c_credits_text.get_theme_color("font_color") == HT.RED_FG
@@ -1167,72 +946,26 @@ func run_checks() -> void:
 	type_prompt("Verify that the gate opens")
 	check("out of credits: Run stays enabled (Aura checks again as the run starts)", not dock._c_run.disabled)
 	type_prompt(typed)
-	t = _texts(dock._settings_page)
-	check("account corner: out of credits, Aura's words under the billing period", ("$12.34 USD\n%s\n" % broke) in t, t)
-	var add := _button_in(dock._settings_page, "Add credits")
-	var rerun := _button_in(dock._settings_page, "Rerun setup")
-	check("account corner: Add credits in the buttons, beside Rerun setup and Sign out", add != null and rerun != null
-		and add.get_parent() == rerun.get_parent() and _button_in(dock._settings_page, "Sign out").get_parent() == rerun.get_parent(), t)
-	var red_words: Array = dock._settings_page.find_children("*", "Label", true, false).filter(func(l): return l.text == broke)
-	check("account corner: the words in red", red_words.size() == 1 and red_words[0].get_theme_color("font_color") == HT.RED, red_words.size())
 	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {},
 		"out_of_credits": {"message": "Your team is out of Aura credits.", "url": null}})
-	t = _texts(dock._settings_page)
-	check("out of credits, no page named: the words, no Add credits (over the box and on the card)", dock._c_credits.visible
+	check("out of credits, no page named: the words, no Add credits over the box", dock._c_credits.visible
 		and dock._c_credits_text.text == "Your team is out of Aura credits." and not dock._c_credits_btn.visible
-		and _button_in(dock._c_credits, "Add credits") == null and "Your team is out of Aura credits." in t and not "Add credits" in t, t)
+		and _button_in(dock._c_credits, "Add credits") == null)
 	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}, "out_of_credits": null})
-	t = _texts(dock._settings_page)
-	check("credits again (out_of_credits null): the notice gone, over the box and on the card", not dock._c_credits.visible
-		and not "out of Aura credits" in t and not "Add credits" in t, t)
+	check("credits again (out_of_credits null): the notice gone", not dock._c_credits.visible)
 	bridge._on_brain_frame({"type": "account", "mode": "own_keys", "signed_in": false, "keys": {},
 		"out_of_credits": {"message": broke, "url": "https://aura.example/account/pricing"}})
-	check("no out-of-credits notice for BYOK", not dock._c_credits.visible and not "out of Aura credits" in _texts(dock._settings_page))
-	bridge._on_brain_frame({"type": "account", "mode": "own_keys", "signed_in": false, "keys": {},
-		"bill": {"usd": 1.0, "runs": 1, "from": "2026-10-01", "to": "2026-10-31"}})
-	check("account corner: no Autopilot bill for BYOK", not "Billing period" in _texts(dock._settings_page))
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}})
-	press(dock._settings_page, "Sign out")
-	t = _texts(dock._settings_page)
-	check("Sign out confirms in place", "Sign out dev@example.org on this computer?" in t
-		and "Every editor on this computer stops using Aura until you sign in again." in t
-		and "Cancel" in t, t)
-	fake.sent.clear()
-	press(dock._settings_page, "Sign out")
-	check("Sign out confirmed: aura_sign_out sent, then the account asked", fake.types() == ["aura_sign_out", "account"], fake.sent)
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": false, "keys": {}})
-	t = _texts(dock._settings_page)
-	check("account corner: signed out, Sign in again", "SIGNED OUT" in t and "Sign in again" in t and "Your Aura sign-in on this computer ended." in t
-		and not "Sign in again to keep running with Aura." in t, t)
-	fake.sent.clear()
-	press(dock._settings_page, "Sign in again")
-	check("Sign in again: aura_sign_in sent", fake.types() == ["aura_sign_in"], fake.sent)
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "waiting", "url": "https://aura.example/auth/cli"})
-	t = _texts(dock._settings_page)
-	check("Sign in again in place: waiting", "Finish signing in in your browser…" in t and "https://aura.example/auth/cli" in t and "Cancel" in t
-		and not "then choose Allow" in t, t)
-	bridge._on_brain_frame({"type": "aura_sign_in", "state": "signed_in", "email": "dev@example.org"})
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}})
-	check("signed in again: Aura", "Sign out" in _texts(dock._settings_page) and not "SIGNED OUT" in _texts(dock._settings_page) and dock.sign_in.is_empty())
+	check("no out-of-credits notice for the local agent", not dock._c_credits.visible and not "out of Aura credits" in _texts(dock._settings_page))
 	bridge._on_brain_frame({"type": "account", "mode": "none", "signed_in": false, "keys": {}})
 	t = _texts(dock._settings_page)
-	check("account corner: not set up, Rerun setup", "NOT SET UP" in t and "Choose how to run Autopilot" in t and "Rerun setup" in t
-		and not "before your first run" in t, t)
+	check("account corner: not set up: the local card, Rerun setup", "Local agent setup" in t and "Rerun setup" in t
+		and not "NOT SET UP" in t and not "before your first run" in t, t)
 	check("no design notes in the Settings page", not ("you@studio.com" in t or "CONFIRM IN PLACE" in t or "AURA SIGN-IN ENDED" in t), t)
 	dock._set_use_with_aura(true, false)
 	dock._render_usage()
 	t = _texts(dock._settings_page)
-	check("account corner: the Aura app", "AURA APP" in t and "The Aura app’s agent service" in t
-		and not "Sign out in the Aura app." in t and not "billed to your Aura plan" in t and not "Sign out" in t, t)
-	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {},
-		"bill": {"usd": 3.5, "runs": 4, "from": "2026-10-01", "to": "2026-10-31"},
-		"out_of_credits": {"message": "Your team is out of Aura credits.", "url": "https://aura.example/account/pricing"}})
-	t = _texts(dock._settings_page)
-	add = _button_in(dock._settings_page, "Add credits")
-	rerun = _button_in(dock._settings_page, "Rerun setup")
-	check("account corner: the Aura app out of credits: the words under its billing period, Add credits beside Rerun setup",
-		"$3.50 USD\nYour team is out of Aura credits.\n" in t and add != null and rerun != null and add.get_parent() == rerun.get_parent()
-		and dock._c_credits.visible, t)
+	check("account corner: Use with Aura from before: the local card", "Local agent setup" in t and not "AURA APP" in t
+		and not "The Aura app’s agent service" in t and not "Sign out" in t, t)
 	dock._set_use_with_aura(false, false)
 	bridge._on_brain_frame({"type": "account", "mode": "aura", "email": "dev@example.org", "signed_in": true, "keys": {}})
 	dock._render_usage()
@@ -1249,7 +982,8 @@ func run_checks() -> void:
 	dock.active = going
 	finish("own_keys", true)
 	unwelcome()
-	check("account view without a frame or a choice: not set up", SettingsPage.account_view({}, null, false).kind == "none")
+	check("account view without a frame: the local agent, its defaults, no keys", SettingsPage.account_view({}).coding_agent == Prefs.DEFAULT_AGENT
+		and SettingsPage.account_view({})["keys"] == [null, null], SettingsPage.account_view({}))
 
 	dock.settings_open = true
 	dock._render()
@@ -1607,7 +1341,7 @@ func removal_checks() -> void:
 	check("the Agent service command set: not", not dock.service_setup_needed())
 	dock.set_service_command("")
 	dock._set_use_with_aura(true, false)
-	check("Use with Aura: not", not dock.service_setup_needed())
+	check("Use with Aura from before: still needed (runs use the local agent service)", dock.service_setup_needed())
 	dock._set_use_with_aura(false, false)
 	Prefs.save_preferences({"onboarded": false})
 	check("not set up: not (the setup from step 1)", not dock.service_setup_needed())
@@ -1930,24 +1664,6 @@ func round3_checks() -> void:
 	dock._render()
 	check("the run gone: no Back to the last run", not dock._cp_back.visible)
 
-	# Get Aura: the Aura app's agent service wanted, Aura not installed
-	dock._set_use_with_aura(true, false)
-	fake.want = true
-	fake.with_aura = true
-	fake.ws = null
-	fake.problem = "Aura isn’t installed on this machine."
-	dock._render()
-	var st: Dictionary = dock.connect_state()
-	if Prefs.aura_installed():
-		check("Get Aura: (Aura is installed on this computer: not checked)", true)
-	else:
-		check("Aura not installed: its line, Get Aura, Try now, Stop", st.text == "Aura isn’t installed on this machine."
-			and st.buttons.map(func(b): return b[0]) == ["Get Aura", "Try now", "Stop"] and st.buttons[0][1] == "Button"
-			and st.buttons[0][2] == "get_aura" and Prefs.AURA_DOWNLOAD_URL.begins_with("https://"), st)
-	fake.close()
-	fake.problem = ""
-	dock._set_use_with_aura(false, false)
-
 	# the steer box on the Feed tab: the Live page's box, moved (the same words and state)
 	_online()
 	_plain_view()
@@ -2082,17 +1798,17 @@ func assistants_checks() -> void:
 	check("Settings: Autopilot in Claude Code & Codex, its words", "AUTOPILOT IN CLAUDE CODE & CODEX" in t and intro in t
 		and "autopilot connect claude" in t and "autopilot connect codex" in t, t)
 	check("Settings: nothing under the commands", not "Then ask it" in t and not "Runs still use" in t, t)
-	check("Settings: Data sharing, Research agent, then Claude Code & Codex, before Uninstall", t.find(CONSENT) >= 0
-		and t.find(CONSENT) < t.find("RESEARCH AGENT")
+	check("Settings: Run data, Research agent, then Claude Code & Codex, before Uninstall", t.find("Run recordings and memories stay on this computer.") >= 0
+		and t.find("Run recordings and memories stay on this computer.") < t.find("RESEARCH AGENT")
 		and t.find("RESEARCH AGENT") < t.find("AUTOPILOT IN CLAUDE CODE & CODEX")
 		and t.find("AUTOPILOT IN CLAUDE CODE & CODEX") < t.find("UNINSTALL AUTOPILOT"), t)
 	var titles := []
 	for p in dock._settings_page._v.get_children():
 		var caps: Array = p.find_children("*", "Label", true, false).filter(func(l): return l.theme_type_variation == "AutopilotCaps")
 		titles.append(caps[0].text if not caps.is_empty() else "")
-	var at_sharing := titles.find("SHARE RUNS TO IMPROVE AUTOPILOT")
-	check("Settings: the plates in order, Research agent right after Data sharing, Bug detectors, then Design brief, Instructions for Autopilot and Show Policy Log",
-		at_sharing >= 0 and titles.slice(at_sharing) == ["SHARE RUNS TO IMPROVE AUTOPILOT", "RESEARCH AGENT", "BUG DETECTORS",
+	var at_sharing := titles.find("RUN DATA")
+	check("Settings: the plates in order, Research agent right after Run data, Bug detectors, then Design brief, Instructions for Autopilot and Show Policy Log",
+		at_sharing >= 0 and titles.slice(at_sharing) == ["RUN DATA", "RESEARCH AGENT", "BUG DETECTORS",
 			"DESIGN BRIEF", "INSTRUCTIONS FOR AUTOPILOT", "SHOW POLICY LOG", "AUTOPILOT IN CLAUDE CODE & CODEX", "UNINSTALL AUTOPILOT"], titles)
 	check("Settings: no other words about it (no MCP, no Jev)", not "MCP" in t and not "Jev" in t)
 	var copies := []
@@ -2103,13 +1819,12 @@ func assistants_checks() -> void:
 	for b in copies:
 		b.pressed.emit()
 	check("Copy: the command to the clipboard", copied == ["autopilot connect claude", "autopilot connect codex"], copied)
-	# the data sharing text says what such a run sends, on the Settings page and in the setup's Privacy settings
-	check("Settings: the data sharing text names the coding agent's conversation", CONSENT in t
-		and SettingsPage.SHARING.ends_with(" For runs from your own Claude Code or Codex, the agent traces are its conversation during the run."))
+	# run data stays on this computer: the same words on the Settings page and in the setup's Privacy settings
+	check("Settings: run data stays on this computer, nothing about sending it", "Run recordings and memories stay on this computer." in t and not CONSENT in t, t)
 	dock.settings_open = false
 	dock._open_setup()
 	dock._setup._go(3)
-	check("setup's Privacy settings: the same text", CONSENT in setup_text(), setup_text())
+	check("setup's Privacy settings: the same text", "Run recordings and memories stay on this computer." in setup_text() and not CONSENT in setup_text(), setup_text())
 	finish("own_keys", true)
 	dock._render()
 
@@ -2457,15 +2172,12 @@ func fixes_checks() -> void:
 	log.find_text = ""
 	log._rebuild()
 	# the setup's recap and step 2 waiting
-	dock._setup.access = "aura"
-	dock._setup.use_aura = true
-	check("recap: Aura app, The Aura app runs it", dock._setup.recap() == ["Aura app", "The Aura app runs it"], dock._setup.recap())
-	dock._setup.use_aura = false
+	dock._setup.access = "own_keys"
+	check("recap: the local agent", dock._setup.recap()[0] == "Local agent", dock._setup.recap())
 	dock._setup.access = ""
 	# curly apostrophes and the one ellipsis
 	check("copy: curly apostrophes, the one-character ellipsis", SettingsPage.DELETE_MEMORY.contains("Autopilot’s")
-		and not FileAccess.get_file_as_string("res://addons/autopilot/editor_bridge.gd").contains("Stopping...")
-		and dock.sign_in_error({"reason": "x"}).message == "The sign-in didn’t finish. Try again.")
+		and not FileAccess.get_file_as_string("res://addons/autopilot/editor_bridge.gd").contains("Stopping..."))
 	for x in [r, empty, long_run, rr, none_run]:
 		dock.runs.erase(x)
 	dock.shown = null
@@ -2610,12 +2322,12 @@ GOAL
 	for b in dock._settings_page.find_children("*", "Button", true, false):
 		if b.text == "Rerun setup":
 			rerun = b
-	check("Rerun setup: its tooltip says what it does, BYOK named so", rerun != null and "first-run setup" in rerun.tooltip_text
-		and "BYOK" in rerun.tooltip_text and not "own keys" in rerun.tooltip_text.to_lower(), rerun.tooltip_text if rerun else "")
+	check("Rerun setup: its tooltip says what it does, the local agent named", rerun != null and "first-run setup" in rerun.tooltip_text
+		and "local agent" in rerun.tooltip_text and not "Aura" in rerun.tooltip_text and not "own keys" in rerun.tooltip_text.to_lower(), rerun.tooltip_text if rerun else "")
 	dock._setup.step = 3
 	rerun.pressed.emit()
 	check("Rerun setup: opens the setup at its first step", dock.onboarding and dock._setup.step == 1
-		and "Welcome to Autopilot" in setup_text() and "Create Account" in setup_text(), dock._setup.step)
+		and "Welcome to Autopilot" in setup_text() and "LOCAL AGENT SETUP" in setup_text(), dock._setup.step)
 	check("welcome: no intro, no callout", not "Autopilot learns your game as it plays" in setup_text()
 		and not "Choose how to run it" in setup_text(), setup_text())
 	finish("", true)
@@ -2659,7 +2371,7 @@ GOAL
 	for b in dock._settings_page.find_children("*", "Button", true, false):
 		if b.text in ["Rerun setup", "Sign out"]:
 			order.append(b.text)
-	check("Settings, aura: Rerun setup, then Sign out", order == ["Rerun setup", "Sign out"], order)
+	check("Settings, an Aura frame from before: Rerun setup, no Sign out", order == ["Rerun setup"], order)
 	dock._setup.step = 3
 	check("Settings' Rerun setup: opens the setup at its first step", press(dock._settings_page, "Rerun setup") and dock.onboarding
 		and dock._setup.step == 1 and dock._setup.visible)
@@ -2926,7 +2638,6 @@ func no_recording_checks(base: String) -> void:
 
 const LAYOUT_SIZES := [Vector2(320, 900), Vector2(360, 640), Vector2(560, 480), Vector2(900, 400), Vector2(1400, 900)]
 const LONG_URL := "https://app.tryaura.dev/auth/cli?code=8f3a9c2e71b04d5f9a6e3c1b2d7f8e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e&state=editor"
-const LONG_EMAIL := "someone.with.a.rather.long.name@a-studio-with-a-long-domain-name.example.org"
 const LONG_LOG := "C:/Users/someone/AppData/Local/Autopilot/logs/agent-service-20261013-141630.log"
 const LONG_PROMPT := ("Verify that the player can pick up the fruit by the pond, carry it across the bridge to the mailbox "
 	+ "and that the counter in the top left corner goes up by one")
@@ -2944,7 +2655,7 @@ var _gears_checked := 0  # the layouts where the gear (Settings) was checked
 var _resets_checked := 0  # the layouts where the footer's Reset memory was checked
 var _heads_checked := 0  # the layouts where the result's run id row (and its icon buttons) was checked
 var _links_checked := 0  # the layouts where the footer's link text and button were checked
-var _input_widths := {}  # the dock's size -> [decision key field, LLM key field] widths (printed at the end)
+var _input_widths := {}  # the dock's size -> [Coding Agent dropdown, LLM key field] widths (printed at the end)
 var _setup_widths := {}  # the dock's size -> {setup state: its column's content width}
 
 
@@ -2954,18 +2665,14 @@ func _plain_view() -> void:
 		finish("", true)
 	dock.settings_open = false
 	dock.composing = false
-	dock.sign_in = {}
-	dock._sign_in_send = false
 	dock.service.state = "idle"
 
 
 ## keys: step 1's BYOK card opened (Show), so its fields are laid out too; it opens folded.
-func _setup_view(step: int, si: Dictionary, svc := "idle", installer := true, access := "own_keys", keys := true) -> void:
+func _setup_view(step: int, _si: Dictionary, svc := "idle", installer := true, access := "own_keys", keys := true) -> void:
 	dock.settings_open = false
 	if not dock.onboarding:
 		dock._open_setup()
-	dock.sign_in = si
-	dock._sign_in_send = false
 	dock.service.state = svc
 	dock.service.url = "ws://127.0.0.1:51734/v1/bridge"
 	dock.service.message = ("Couldn't install the agent service (see %s)" if svc == "install_failed" else "The agent service stopped (see %s)") % LONG_LOG
@@ -2974,7 +2681,6 @@ func _setup_view(step: int, si: Dictionary, svc := "idle", installer := true, ac
 	dock.service.installer_dir = OS.get_environment("UNITS_DIR").path_join("agent_service" if installer else "no_installer")
 	dock._setup.step = step
 	dock._setup.access = access
-	dock._setup.email = LONG_EMAIL if access == "aura" else ""
 	dock._setup._keys_shown = keys
 	dock._setup._key = []
 	dock._render()
@@ -3089,7 +2795,6 @@ func _usage_view(account: Dictionary) -> void:
 				{"kind": "llm", "model": "claude-some-long-model-name-20261001", "calls": 123, "input": 12345678, "output": 234567,
 					"cache_read": 98765432, "cache_write": 1234567},
 				{"kind": "decision", "model": "typesafe-decision-model-v2-large", "calls": 4567, "input": 4567890, "output": 45678}]})
-	dock._settings_page.confirming_sign_out = account.get("confirm", false)
 	dock._settings_page.confirming_removal = account.get("remove", false)
 	dock._settings_page.show_data(entries, true, "Saved. It applies from the next connection (after this run).", account)
 
@@ -3110,19 +2815,14 @@ func _layout_states() -> Array:
 		["setup 1: BYOK folded", func(): _setup_view(1, {}, "idle", true, "own_keys", false)],
 		["setup 1: Claude Code (the provider locked)", func(): _setup_agent("claude", "")],
 		["setup 1: OpenCode with OpenCode Zen", func(): _setup_agent("opencode", "opencode")],
-		["setup 1: preparing", func(): _setup_view(1, {"state": "preparing"}, "installing")],
-		["setup 1: waiting", func(): _setup_view(1, {"state": "waiting", "url": LONG_URL})],
-		["setup 1: signed in", func(): _setup_view(1, {"state": "signed_in", "email": LONG_EMAIL}, "idle", true, "own_keys", false)],
-		["setup 1: error", func(): _setup_view(1, {"state": "error", "message": "Couldn’t reach Aura. Check your connection and try again.", "log": LONG_LOG})],
-		["setup 1: no installer", func(): _setup_view(1, {"state": "no_installer"}, "not_installed", false)],
 		["setup 2: not installed", func(): _setup_view(2, {}, "not_installed")],
 		["setup 2: no installer", func(): _setup_view(2, {}, "not_installed", false)],
 		["setup 2: installing", func(): _setup_view(2, {}, "installing")],
-		["setup 2: ready", func(): _setup_view(2, {}, "ready", true, "aura")],
+		["setup 2: ready", func(): _setup_view(2, {}, "ready", true, "own_keys")],
 		["setup 2: install failed", func(): _setup_view(2, {}, "install_failed")],
 		["setup 2: stopped", func(): _setup_view(2, {}, "stopped")],
 		["setup 2: start it yourself", func(): _setup_view(2, {}, "idle")],
-		["setup 3: privacy", func(): _setup_view(3, {}, "ready", true, "aura")],
+		["setup 3: privacy", func(): _setup_view(3, {}, "ready", true, "own_keys")],
 		["setup 4: waiting, a problem", func(): _first_run_view(false)],
 		["setup 4: first run", func(): _first_run_view(true)],
 		["connect", func(): _connect_view()],
@@ -3174,37 +2874,17 @@ func _layout_states() -> Array:
 			_lay_run.result.erase("findings")
 			_lay_run.result.no_recording = Model.NO_RECORDING_OLDER
 			_run_view("main", false)],
-		["usage: Aura", func(): _usage_view({"kind": "aura", "email": LONG_EMAIL, "keys": [null, null],
-			"service": {"text": "Agent service: running", "url": LONG_URL, "action": ""}})],
-		["usage: Aura, the bill", func(): _usage_view({"kind": "aura", "email": LONG_EMAIL, "keys": [null, null],
-			"bill": {"usd": 123456.78, "runs": 123456, "from": "2026-12-15", "to": "2027-01-14"},
-			"service": {"text": "Agent service: running", "url": LONG_URL, "action": ""}})],
-		["usage: sign out?", func(): _usage_view({"kind": "aura", "email": LONG_EMAIL, "keys": [null, null], "confirm": true})],
-		["usage: BYOK", func(): _usage_view({"kind": "own_keys", "keys": ["••••a91f", "••••3c2e"], "coding_agent": "opencode", "llm_provider": "openrouter",
+		["usage: the local agent", func(): _usage_view({"kind": "own_keys", "keys": ["••••a91f", "••••3c2e"], "coding_agent": "opencode", "llm_provider": "openrouter",
 			"service": {"text": "Agent service: not installed", "url": "", "action": "install"}})],
 		["usage: stopped", func(): _usage_view({"kind": "own_keys", "keys": [null, null],
 			"service": {"text": "The agent service stopped (see %s)" % LONG_LOG, "url": "", "action": "open_log"}})],
-		["usage: Aura app", func(): _usage_view({"kind": "aura_app"})],
 		["usage: not set up", func(): _usage_view({"kind": "none"})],
-		["usage: signed out", func(): _usage_view({"kind": "signed_out", "email": LONG_EMAIL})],
-		["usage: signing in", func(): _usage_view({"kind": "signed_out", "email": LONG_EMAIL, "sign_in": {"state": "waiting", "url": LONG_URL}})],
-		["usage: no installer", func(): _usage_view({"kind": "none", "sign_in": {"state": "no_installer"}})],
-		["usage: sign-in error", func(): _usage_view({"kind": "signed_out", "sign_in": {"state": "error", "message": "Couldn’t reach Aura. Check your connection and try again."}})],
 		["usage: remove from this computer?", func(): _usage_view({"kind": "own_keys", "keys": [null, null], "remove": true})],
 		["removing", func(): _removal_view("running")],
 		["removed", func(): _removal_view("done")],
 		["removed, but for some files", func(): _removal_view("kept")],
 		["couldn't remove", func(): _removal_view("failed", "Couldn't start C:/Users/someone/AppData/Roaming/uv/tools/autopilot/Scripts/autopilot.exe.")],
 	]
-	if OS.get_name() == "Windows":
-		var app := Prefs.settings_base().path_join("Programs").path_join("aura-client").path_join("Aura.exe")
-		states.insert(1, ["setup 1: Aura app found", func():
-			DirAccess.make_dir_recursive_absolute(app.get_base_dir())
-			FileAccess.open(app, FileAccess.WRITE).close()
-			_setup_view(1, {})])
-		states.insert(2, ["setup 1 (the Aura app gone again)", func():
-			DirAccess.remove_absolute(app)
-			_setup_view(1, {})])
 	return states
 
 
@@ -3252,21 +2932,17 @@ func _picker_row() -> Array:
 		bad.append("not on one row: %s, %s" % [og, eg])
 	if eg.size.x < og.size.x:
 		bad.append("the key's field narrower than the dropdown: %d" % eg.size.x)
-	var tg: Rect2 = su._typesafe.get_global_rect()
-	if tg.end.y > og.position.y or absf(tg.position.x - og.position.x) > 0.5 or absf(tg.end.x - eg.end.x) > 0.5:
-		bad.append("the key fields not stacked, each the full width: %s; %s, %s" % [tg, og, eg])
-	for f in [su._typesafe, su._llm_key]:
-		var room: float = f.size.x - f.get_theme_stylebox("normal").get_minimum_size().x
-		var text_w: float = f.get_theme_font("font").get_string_size(f.placeholder_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			f.get_theme_font_size("font_size")).x
-		if text_w > room + 0.5:
-			bad.append("\"%s\" doesn't fit its field (%d in %d)" % [f.placeholder_text, text_w, room])
+	var room: float = e.size.x - e.get_theme_stylebox("normal").get_minimum_size().x
+	var text_w: float = e.get_theme_font("font").get_string_size(e.placeholder_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		e.get_theme_font_size("font_size")).x
+	if text_w > room + 0.5:
+		bad.append("\"%s\" doesn't fit its field (%d in %d)" % [e.placeholder_text, text_w, room])
 	var ag: Rect2 = su._agent.get_global_rect() if is_instance_valid(su._agent) and su._agent.is_visible_in_tree() else Rect2()
 	if ag.size.x <= 0.0:
 		bad.append("no Coding Agent dropdown")
-	elif ag.position.y < tg.end.y or ag.end.y > og.position.y or absf(ag.position.x - tg.position.x) > 0.5 or absf(ag.end.x - tg.end.x) > 0.5:
-		bad.append("the Coding Agent dropdown not between the keys, the full width: %s; %s, %s" % [ag, tg, og])
-	_input_widths[str(dock.size)] = [roundi(tg.size.x), roundi(eg.size.x)]
+	elif ag.end.y > og.position.y or absf(ag.position.x - og.position.x) > 0.5 or absf(ag.end.x - eg.end.x) > 0.5:
+		bad.append("the Coding Agent dropdown not above the LLM key's row, the full width: %s; %s, %s" % [ag, og, eg])
+	_input_widths[str(dock.size)] = [roundi(ag.size.x), roundi(eg.size.x)]
 	for d in [o, su._agent]:
 		if not is_instance_valid(d):
 			continue
@@ -3627,7 +3303,7 @@ func layout_checks() -> void:
 	dock.bridge.memory_notes = memory[2]
 	dock._render_footer()
 	_plain_view()
-	print("key field widths (decision, LLM) by dock size: %s" % _input_widths)
+	print("field widths (Coding Agent, LLM key) by dock size: %s" % _input_widths)
 	# the setup's steps 1-4 in one column: as wide at each step as at the others, at each size (narrow and wide), scrolled
 	# or not (the scroll bar's room kept), whatever the step shows
 	for sz in [LAYOUT_SIZES[0], LAYOUT_SIZES[2], LAYOUT_SIZES[-1]]:

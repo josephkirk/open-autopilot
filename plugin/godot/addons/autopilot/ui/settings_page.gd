@@ -17,8 +17,8 @@ signal share_toggled(on: bool)
 signal research_toggled(on: bool)
 ## The Bug detectors switch flipped (the dock tells the agent service; it shows the new value at once)
 signal detectors_toggled(on: bool)
-## The Account plate's buttons: "setup" (Rerun setup: the first-run setup from its first step), "sign_out" (confirmed),
-## "sign_in", "cancel_sign_in", and on the agent service's line "install", "open_log"
+## The Account plate's buttons: "setup" (Rerun setup: the first-run setup from its first step), and on the agent
+## service's line "install", "open_log"
 signal account_action(action: String)
 ## Remove Autopilot from this computer, confirmed (keep_memory: Delete Autopilot's memories left unticked)
 signal remove_asked(keep_memory: bool)
@@ -97,7 +97,6 @@ const DELETE_MEMORY := ("[Optional] Delete Autopilot’s memories for all projec
 
 var _scroll: ScrollContainer
 var _v: VBoxContainer
-var confirming_sign_out := false
 var confirming_removal := false
 var delete_memory := false  # (the removal's Delete Autopilot's memories box, unticked whenever it asks)
 var _busy := false  # a run is going: the buttons that change the account are disabled
@@ -561,19 +560,15 @@ static func _kind_word(kind: String) -> String:
 
 # --- the Account plate -------------------------------------------------------------------------------
 
-## What the Account plate shows: {"kind": "aura" | "aura_app" | "own_keys" | "none" | "signed_out", "email",
-## "keys": [decision, llm] (masked endings, null when not set), "coding_agent": the Coding Agent BYOK runs use (the
-## frame's, "opencode" when it has none: an older agent service), "llm_provider": the LLM provider of that key (the
-## frame's; when it has none, the one the Coding Agent takes, "anthropic" for OpenCode), "service": the agent
-## service's line ({"text", "url", "action": "install" | "open_log" | ""}, {} for none), "sign_in": the dock's sign-in,
-## "bill": what Autopilot billed the Aura account this period (ui/usage.gd parse_account_bill(), {} for none: not Aura, or Aura couldn't say),
-## "credits": Aura's words when the team is out of credits (ui/usage.gd parse_out_of_credits(), {} while it has some),
-## "busy": a run is going (the sign-in can't change until it is over: the dock sets it)}.
-## frame: the agent service's last account frame ({} when none came); access: preferences.json's; with_aura: Use with
-## Aura (the Aura app's agent service).
-static func account_view(frame: Dictionary, _access, _with_aura: bool, service_line := {}, _sign_in := {}) -> Dictionary:
-	var view := {"kind": "own_keys", "email": "", "keys": [null, null], "coding_agent": Prefs.DEFAULT_AGENT,
-		"llm_provider": "anthropic", "service": service_line, "bill": {}, "credits": {}, "busy": false}
+## What the Account plate shows: the local agent's {"keys": [null, llm] (the LLM key's masked ending, null when not
+## set), "coding_agent": the Coding Agent runs use (the frame's, "opencode" when it has none: an older agent service),
+## "llm_provider": the LLM provider of that key (the frame's; when it has none, the one the Coding Agent takes,
+## "anthropic" for OpenCode), "service": the agent service's line ({"text", "url", "action": "install" | "open_log" |
+## ""}, {} for none), "busy": a run is going (the dock sets it)}.
+## frame: the agent service's last account frame ({} when none came).
+static func account_view(frame: Dictionary, service_line := {}) -> Dictionary:
+	var view := {"keys": [null, null], "coding_agent": Prefs.DEFAULT_AGENT, "llm_provider": "anthropic",
+		"service": service_line, "busy": false}
 	var keys = frame.get("keys", {})
 	if typeof(keys) == TYPE_DICTIONARY:
 		view["keys"] = [null, keys.get("llm") if typeof(keys.get("llm")) == TYPE_STRING else null]
@@ -593,11 +588,6 @@ static func research_shown(choice) -> bool:
 	if typeof(choice) == TYPE_BOOL:
 		return choice
 	return true
-
-
-## The Account plate's tag for the kind: [text, tag kind].
-const ACCOUNT_TAGS := {"aura": ["Aura", "ok"], "aura_app": ["Aura app", "ok"], "own_keys": ["BYOK", "mut"],
-	"signed_out": ["Signed out", "bad"], "none": ["Not set up", "warn"]}
 
 
 func _account_card(a: Dictionary) -> PanelContainer:
@@ -624,41 +614,6 @@ func _account_card(a: Dictionary) -> PanelContainer:
 	foot.add_child(buttons)
 	v.add_child(foot)
 	return pv[0]
-
-
-func _email(v: VBoxContainer, email: String) -> void:
-	var e := _label(email, "AutopilotTitle")
-	e.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	v.add_child(e)
-
-
-## What Autopilot billed the Aura account this period: "Billing period (Oct 1 – Oct 31): $12.34 USD", the amount in mono
-## (nothing when Aura couldn't say).
-func _period(v: VBoxContainer, bill) -> void:
-	if typeof(bill) != TYPE_DICTIONARY or bill.is_empty():
-		return
-	var line := Usage.period_line(bill)
-	var at := line.rfind(": ")
-	var f := HFlowContainer.new()
-	f.add_theme_constant_override("h_separation", HT.px(4))
-	f.add_child(_label(line.substr(0, at + 1), "AutopilotBody", false))
-	f.add_child(_label(line.substr(at + 2), "AutopilotMono", false))
-	(f.get_child(1) as Label).add_theme_font_size_override("font_size", HT.px(13))
-	(f.get_child(1) as Label).add_theme_color_override("font_color", HT.TEXT2)
-	v.add_child(f)
-
-
-## Aura's words when the team is out of credits, in red under the billing period, and Add credits (the page Aura names)
-## first in the card's buttons (nothing while it has credits).
-func _credits(v: VBoxContainer, buttons: HFlowContainer, credits) -> void:
-	if typeof(credits) != TYPE_DICTIONARY or credits.is_empty():
-		return
-	var l := _label(str(credits.get("message", "")))
-	l.add_theme_color_override("font_color", HT.RED)
-	v.add_child(l)
-	var url := str(credits.get("url", ""))
-	if url != "":
-		buttons.add_child(_button("Add credits", "Button", func(): OS.shell_open(url)))
 
 
 ## The agent service's line under the account: a status dot (a spinner while it starts or installs), its state, its
@@ -708,12 +663,12 @@ static func _flow() -> HFlowContainer:
 	return f
 
 
-## Rerun setup: the first-run setup again, from its first step (Aura, the Aura app or BYOK, the agent service, privacy).
+## Rerun setup: the first-run setup again, from its first step (the local agent, the agent service, privacy).
 func _rerun_button(primary: bool, quiet := false) -> Button:
 	var variation := "AutopilotPrimary" if primary else ("AutopilotQuiet" if quiet else "Button")
 	var b := _while_idle(_button("Rerun setup", variation, func(): account_action.emit("setup")))
 	if not b.disabled:
-		b.tooltip_text = "The first-run setup again: your account (Aura or BYOK), the agent service, your privacy settings"
+		b.tooltip_text = "The first-run setup again: the local agent, the agent service, your privacy settings"
 	return b
 
 

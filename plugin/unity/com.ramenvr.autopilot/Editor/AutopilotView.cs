@@ -542,7 +542,7 @@ namespace Autopilot.Playtest.Editor
             return IconBtn(Glyph.Shape.Gear, SettingsName, () => ShowPage(Page == "settings" ? "runs" : "settings"), "quiet settings-button " + size);
         }
 
-        // -- Rerun setup: the first-run setup again, from its first step (Account: the login menu) ---------------------
+        // -- Rerun setup: the first-run setup again, from its first step (Account: the local agent) --------------------
 
         static string SetupButtonKey(PlaytestClient client) => $"{client != null && client.RunActive}";
 
@@ -552,7 +552,7 @@ namespace Autopilot.Playtest.Editor
 
         public const string AccountBusyTip = "Finish or stop the run first";
         public const string RerunSetupLabel = "Rerun setup";
-        public const string RerunSetupTip = "The first-run setup again: your account (Aura or BYOK), the agent service, your privacy settings";
+        public const string RerunSetupTip = "The first-run setup again: the local agent, the agent service, your privacy settings";
 
         /// <summary>Rerun setup (the Settings page's Account card): the first-run setup from
         /// its first step. While a run goes it is greyed and opens nothing, its tooltip saying why (greyed by a class

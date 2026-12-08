@@ -750,17 +750,17 @@ func llm_provider_tests(path: String) -> void:
 		and Prefs.saved_coding_agent() == "opencode")
 	# the account frame's coding_agent and llm_provider, as the Settings page's Account corner keeps them
 	var keys := {"decision": "••••a91f", "llm": "••••3c2e"}
-	var v := SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": "opencode", "llm_provider": "openai"}, null, false)
-	check("account frame: OpenCode, llm_provider openai", v.kind == "own_keys" and v.coding_agent == "opencode" and v.llm_provider == "openai"
-		and v["keys"] == ["••••a91f", "••••3c2e"], v)
-	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys}, null, false)
+	var v := SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": "opencode", "llm_provider": "openai"})
+	check("account frame: OpenCode, llm_provider openai, the LLM key only", v.coding_agent == "opencode" and v.llm_provider == "openai"
+		and v["keys"] == [null, "••••3c2e"], v)
+	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys})
 	check("account frame without coding_agent or llm_provider (an older agent service): OpenCode, anthropic", v.coding_agent == "opencode"
 		and v.llm_provider == "anthropic", v)
-	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": "codex"}, null, false)
+	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": "codex"})
 	check("account frame: Codex without llm_provider: openai", v.coding_agent == "codex" and v.llm_provider == "openai", v)
-	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": "cursor", "llm_provider": "mistral"}, null, false)
+	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": "cursor", "llm_provider": "mistral"})
 	check("account frame: another coding_agent and llm_provider kept as they are", v.coding_agent == "cursor" and v.llm_provider == "mistral", v)
-	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": 1, "llm_provider": 3}, null, false)
+	v = SettingsPage.account_view({"type": "account", "mode": "own_keys", "keys": keys, "coding_agent": 1, "llm_provider": 3})
 	check("account frame: coding_agent and llm_provider not strings, opencode and anthropic", v.coding_agent == "opencode"
 		and v.llm_provider == "anthropic", v)
 

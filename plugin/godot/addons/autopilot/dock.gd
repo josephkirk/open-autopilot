@@ -13,8 +13,8 @@
 ## Autopilot/preferences.json says the user went through it, the first-run setup (ui/setup_page.gd) in place of
 ## everything else, ending with a first Explore run offered when the game's memory is empty.
 ## The agent service on this computer is started by the dock (lib/service.gd) when it connects to the default address
-## (never in a headless editor), and installed from the installer the addon carries; the Aura sign-in is asked of it
-## (begin_sign_in: the agent service opens the browser). Set up before but with the agent service gone (not installed,
+## (never in a headless editor), and installed from the installer the addon carries. Set up before but with the agent
+## service gone (not installed,
 ## none running), the setup opens at its step 2 at start.
 ## The Settings page's Uninstall removes Autopilot from this computer (lib/service.gd uninstall()):
 ## until Set up again (or the editor's restart) the removal's page is shown in place of everything else, and nothing
@@ -3422,7 +3422,7 @@ func _open_setup() -> void:
 ## (access "aura" with use_aura: the Aura app's agent service), then the dock, connected. When the agent service had
 ## said it remembers something about this game the setup closes; else it goes on to step 4 (First run), which waits for
 ## the connection's memory_state and offers an Explore run when the memory is empty.
-func _on_setup_finished(access: String, share: bool, use_aura := false) -> void:
+func _on_setup_finished(access: String, share: bool) -> void:
 	var changes := {"onboarded": true, "share_data": share}
 	if access != "":
 		changes.access = access
@@ -3433,11 +3433,11 @@ func _on_setup_finished(access: String, share: bool, use_aura := false) -> void:
 		onboarding = false
 	else:
 		_setup.first_run()
-	if access in ["aura", "own_keys"]:
-		_set_use_with_aura(access == "aura" and use_aura, false)
+	if access != "":
+		_set_use_with_aura(false, false)  # (an Aura setting from before is turned off: runs use the local agent)
 	if not bridge.link.want and not bridge.is_connected_to_brain() and not _connect_when_ready:
 		_connect()
-	# (the account frame sent at the sign-in came before preferences.json said "aura": ask again)
+	# (the account frame sent before the setup's choices were saved: ask again)
 	ask_account()
 	_render()
 
@@ -3602,9 +3602,9 @@ func _on_account_action(action: String) -> void:
 			open_log(service.log_path)
 
 
-## The Settings page's Account corner, from the agent service's account frame, preferences.json and Use with Aura.
-func account_view(prefs: Dictionary) -> Dictionary:
-	var view := SettingsPage.account_view(bridge.account, prefs.get("access"), false, _service_line(), {})
+## The Settings page's Account corner, from the agent service's account frame.
+func account_view(_prefs: Dictionary) -> Dictionary:
+	var view := SettingsPage.account_view(bridge.account, _service_line())
 	view.busy = active != null
 	view.connected = bridge.is_connected_to_brain()
 	return view

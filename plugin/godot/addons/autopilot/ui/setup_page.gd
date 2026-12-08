@@ -2,22 +2,20 @@
 ## again from Rerun setup on the Settings page), with a stepper: 1 ACCOUNT, 2 AGENT SERVICE, 3 PRIVACY
 ## SETTINGS, and 4 FIRST RUN unless the agent service said it remembers something about this game. On a computer set up
 ## before whose agent service is gone (not installed, none running), it opens at step 2 (open_at_service()).
-##  1. Account: Create Account (Aura's account creation page in the browser, then Sign in) or Sign in with Aura (the
-##     agent service signs in, in the browser: the dock starts it and asks); or Bring your own keys (BYOK,
-##     written to Autopilot/autopilot.env with the Coding Agent picked and the LLM provider beside its key); or Decide
-##     later (to step 3).
+##  1. Account: the local agent's setup (the Coding Agent and the LLM provider beside its key, written to
+##     Autopilot/autopilot.env).
 ##  2. Agent service: installed (once) and started by the dock; ready, or what went wrong.
-##  3. Privacy settings: whether to share runs, and a recap. Next (Finish when the memory has something) emits
-##     finished(access, share, use_aura): the dock writes preferences.json, sets Use with Aura and connects, then closes
-##     the setup or goes on to step 4.
+##  3. Privacy settings: run data stays on this computer, and a recap. Next (Finish when the memory has something)
+##     emits finished(access, share): the dock writes preferences.json and connects, then closes the setup or goes on
+##     to step 4.
 ##  4. First run: once connected, with the game's memory empty, an Explore run is offered (recommended, skippable:
 ##     Explore and finish, Skip and finish); with something remembered the setup closes by itself.
-## What it shows comes from the dock (host): its sign-in (host.sign_in), its agent service (host.service) and the
+## What it shows comes from the dock (host): its agent service (host.service) and the
 ## connection; it is built again when any of it changes (refresh(), and a look every 0.25 s).
 @tool
 extends ScrollContainer
 
-signal finished(access: String, share: bool, use_aura: bool)  # access: "aura", "own_keys", "" (Decide later)
+signal finished(access: String, share: bool)  # access: "own_keys", "" (not chosen)
 
 const HT = preload("autopilot_theme.gd")
 const W = preload("widgets.gd")
@@ -26,24 +24,14 @@ const Model = preload("model.gd")
 
 const DISCLOSURE := ("Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot."
 	+ " For runs from your own Claude Code or Codex, the agent traces are its conversation during the run.")
-## What the Aura card says while the browser is open after Use another account (the other plugins say the same)
-const WRONG_ACCOUNT := "If the page shows the wrong account, sign out of Aura in your browser, then open the sign-in page again."
-## The Aura card's line, with the Aura app or without
-const AURA_BILLED := ("Autopilot is maintained by the developers behind Aura, the multiagent AI solution to Unreal and "
-	+ "Unity game development. You can use your Aura subscription to run Autopilot. New users get free Aura credits.")
 
 var host  # dock.gd
-var access := ""  # "aura", "own_keys", "" (not chosen)
-var use_aura := false  # the Aura app's agent service (Use with Aura)
+var access := ""  # "own_keys", "" (not chosen)
 var share := true
-var email := ""  # signed in to Aura as
 var step := 1
 var _visited2 := false
 var _keys_shown := false  # the keys card opened (Show; Hide folds it again)
-var creating_account := false  # Create Account opened Aura's account creation page: the Aura card says Sign in next
-var open_url := func(url: String): OS.shell_open(url)  # (the tests' own: no browser opened from a test)
 var _v: VBoxContainer
-var _typesafe: LineEdit
 var _llm_key: LineEdit
 var _agent: OptionButton
 var _provider: OptionButton
@@ -68,19 +56,15 @@ func _init() -> void:
 ## Start over at step 1, the sharing box set as preferences.json says.
 func open(share_now: bool) -> void:
 	access = ""
-	use_aura = false
-	email = ""
 	share = share_now
 	step = 1
 	_visited2 = false
 	_keys_shown = false
-	creating_account = false
 	coding_agent = ""
 	llm_provider = ""
 	_llm_key_for = ""
-	for e in [_typesafe, _llm_key]:
-		if is_instance_valid(e):
-			e.text = ""
+	if is_instance_valid(_llm_key):
+		_llm_key.text = ""
 	_key = []
 	refresh()
 
@@ -89,7 +73,7 @@ func open(share_now: bool) -> void:
 ## then (access_now, preferences.json's), the sharing box as preferences.json says.
 func open_at_service(share_now: bool, access_now: String) -> void:
 	open(share_now)
-	access = access_now if access_now in ["aura", "own_keys"] else ""
+	access = access_now if access_now == "own_keys" else ""
 	_go(2)
 
 
@@ -122,7 +106,7 @@ func _state_key() -> Array:
 		s.state if s else "", s.message if s else "", s.url if s else "", s.has_installer() if s else false, _keys_shown,
 		host.bridge.is_connected_to_brain() if host and host.bridge else false, _frame_says("coding_agent"),
 		_frame_says("llm_provider"), host.memory_now() if host else "unknown", host.active != null if host else false,
-		host.bridge.link.problem if host and host.bridge else "", creating_account]
+		host.bridge.link.problem if host and host.bridge else ""]
 # --- pieces ------------------------------------------------------------------------------------------
 
 static func _label(text: String, variation := "AutopilotBody", wrap := true) -> Label:
@@ -295,13 +279,7 @@ func _well(text: String, copy := "") -> PanelContainer:
 
 ## What step 1's chosen account is called in the stepper ("" while not chosen).
 func account_word() -> String:
-	if access == "aura" and use_aura:
-		return "AURA APP"
-	if access == "aura":
-		return "AURA"
-	if access == "own_keys":
-		return "BYOK"
-	return ""
+	return "LOCAL" if access == "own_keys" else ""
 
 
 ## The stepper's labels as shown now (for the tests too): a 4th, FIRST RUN, unless the agent service said it remembers
@@ -343,11 +321,10 @@ func _stepper() -> void:
 
 func _build() -> void:
 	# (the keys typed so far stay in the fields built again)
-	var typed := [_typesafe.text if is_instance_valid(_typesafe) else "", _llm_key.text if is_instance_valid(_llm_key) else ""]
+	var typed := _llm_key.text if is_instance_valid(_llm_key) else ""
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
-	_typesafe = null
 	_llm_key = null
 	_agent = null
 	_provider = null
@@ -365,7 +342,7 @@ func _build() -> void:
 		3: _build_privacy()
 		_: _build_first_run()
 	if _llm_key:
-		_llm_key.text = typed[1]
+		_llm_key.text = typed
 
 
 func _go(n: int) -> void:
@@ -521,7 +498,6 @@ func _use_own_keys() -> void:
 		return
 	_llm_key.text = ""
 	access = "own_keys"
-	use_aura = false
 	_go(2)
 
 
@@ -640,18 +616,10 @@ func _build_service() -> void:
 
 ## The recap's lines: [account, agent service].
 func recap() -> Array:
-	var who := "Not chosen yet"
-	if access == "aura" and use_aura:
-		who = "Aura app"
-	elif access == "aura":
-		who = "Aura · " + email if email != "" else "Aura"
-	elif access == "own_keys":
-		who = "BYOK"
+	var who := "Local agent" if access == "own_keys" else "Not chosen yet"
 	var s = host.service if host else null
 	var service := "Not set up yet"
-	if use_aura:
-		service = "The Aura app runs it"
-	elif s and s.state == "ready":
+	if s and s.state == "ready":
 		service = "Ready"
 	elif s and s.state == "installing":
 		service = "Installing…"
@@ -693,7 +661,7 @@ func _build_privacy() -> void:
 	# (Next when a first run may be offered: step 4; Finish when the game is known already)
 	var known: bool = host != null and host.memory_now() == "some"
 	_nav([_button("Back", "AutopilotQuiet", func(): _go(2 if _visited2 else 1))],
-		[_button("Finish" if known else "Next", "AutopilotPrimary", func(): finished.emit(access, share, use_aura), false, true)], false)
+		[_button("Finish" if known else "Next", "AutopilotPrimary", func(): finished.emit(access, share), false, true)], false)
 
 
 # --- step 4: first run -------------------------------------------------------------------------------

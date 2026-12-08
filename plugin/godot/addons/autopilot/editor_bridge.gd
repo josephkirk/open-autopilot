@@ -12,10 +12,8 @@
 ##    as JPEG bytes ("media" messages) that are made into `frame` messages and `capture` answers here;
 ##  - the brain's `usage` (its token counts for the run) goes to the dock (usage_received), and its `bill` (what Autopilot
 ##    was billed for a run through Aura, after the run and before its result) too (bill_received);
-##  - the account (docs/protocol.md "Account"): the brain's `account` frames (how runs go: Aura, BYOK, none) are kept
-##    in `account`, its `aura_sign_in` frames go to the dock (sign_in_frame); the dock asks for a sign-in (aura_sign_in)
-##    and the rest; a sign-in asked on a connection that closed is asked again on the next (_resume_sign_in). The addon
-##    never sees Aura's tokens: the agent service signs in.
+##  - the account (docs/protocol.md "Account"): the brain's `account` frames (the local agent's keys, Coding Agent
+##    and LLM provider) are kept in `account`.
 ## The dock (dock.gd) drives runs through it: start / stop / clear_memory, and shows status, findings and results.
 @tool
 extends Node
