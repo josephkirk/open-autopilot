@@ -1123,9 +1123,10 @@ bool FAutopilotRerunSetupTest::RunTest(const FString& Parameters)
 	LaidOut();
 	TestFalse(TEXT("no Rerun setup outside the Settings page"), Shown(Panel, 1000.f, 700.f).Contains(TEXT("Rerun setup")));
 	TestFalse(TEXT("the tip isn't the busy one"), Panel->RerunSetupTip().ToString() == TEXT("Finish or stop the run first"));
-	// ... and BYOK is what the setup's first step calls the user's own keys; its privacy step says what sharing sends
+	// The local setup does not offer an Aura sign-in.
 	const FString SetupWords = AllWords(Panel->MakeSetup());
-	TestTrue(TEXT("setup: BYOK"), SetupWords.Contains(TEXT("BYOK")));
+	TestTrue(TEXT("setup: local agent"), SetupWords.Contains(TEXT("Local agent setup")));
+	TestFalse(TEXT("setup: no Aura sign-in"), SetupWords.Contains(TEXT("Sign in with Aura")));
 	TestFalse(TEXT("setup: no Own keys"), SetupWords.Contains(TEXT("Own keys"), ESearchCase::CaseSensitive));
 	TestFalse(TEXT("setup: no Run setup again"), SetupWords.Contains(TEXT("Run setup again")));
 	// (a step's words are read while it is the one shown: its switcher's, once laid out)
@@ -1139,7 +1140,7 @@ bool FAutopilotRerunSetupTest::RunTest(const FString& Parameters)
 	};
 	const FString PrivacyWords = StepWords(SPlaytestPanel::StepPrivacy);
 	Panel->SetupStep = SPlaytestPanel::StepAccount;
-	TestTrue(TEXT("setup: what sharing sends"), PrivacyWords.Contains(TEXT("Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot. For runs from your own Claude Code or Codex, the agent traces are its conversation during the run.")));
+	TestTrue(TEXT("setup: local data"), PrivacyWords.Contains(TEXT("Run recordings and memories stay on this computer.")));
 	TestFalse(TEXT("setup: no code export sent"), PrivacyWords.Contains(TEXT("export of its code")));
 	FString EverySteps;
 	for (int32 Step = SPlaytestPanel::StepAccount; Step <= SPlaytestPanel::StepFirstRun; ++Step)
@@ -1158,10 +1159,10 @@ bool FAutopilotRerunSetupTest::RunTest(const FString& Parameters)
 	TSharedRef<SWidget> SettingsPage = Panel->MakeSettings();
 	struct FCase { const TCHAR* What; const TCHAR* Mode; bool bSignedIn; const TCHAR* Access; const TCHAR* Also; };
 	const FCase Cases[] = {
-		{ TEXT("aura"), TEXT("aura"), true, TEXT("aura"), TEXT("Sign out") },
-		{ TEXT("BYOK"), TEXT("own_keys"), false, TEXT("own_keys"), TEXT("BYOK") },
-		{ TEXT("signed out"), TEXT("aura"), false, TEXT("aura"), TEXT("Sign in again") },
-		{ TEXT("not set up"), TEXT("none"), false, TEXT(""), TEXT("Not set up") },
+		{ TEXT("aura"), TEXT("aura"), true, TEXT("aura"), TEXT("Local agent") },
+		{ TEXT("BYOK"), TEXT("own_keys"), false, TEXT("own_keys"), TEXT("Local agent") },
+		{ TEXT("signed out"), TEXT("aura"), false, TEXT("aura"), TEXT("Local agent") },
+		{ TEXT("not set up"), TEXT("none"), false, TEXT(""), TEXT("Local agent") },
 	};
 	for (const FCase& Case : Cases)
 	{
@@ -1178,6 +1179,7 @@ bool FAutopilotRerunSetupTest::RunTest(const FString& Parameters)
 		TestEqual(*FString::Printf(TEXT("%s: one Rerun setup"), Case.What), Count(Words, TEXT("Rerun setup")), 1);
 		TestFalse(*FString::Printf(TEXT("%s: no Run setup again"), Case.What), Words.Contains(TEXT("Run setup again")));
 		TestFalse(*FString::Printf(TEXT("%s: no Change sign-in"), Case.What), Words.Contains(TEXT("Change sign-in")));
+		TestFalse(*FString::Printf(TEXT("%s: no Aura sign-in controls"), Case.What), Words.Contains(TEXT("Sign in again")) || Words.Contains(TEXT("Sign out")));
 		TestFalse(*FString::Printf(TEXT("%s: no Own keys"), Case.What), Words.Contains(TEXT("Own keys"), ESearchCase::CaseSensitive));
 		TestTrue(*FString::Printf(TEXT("%s: %s"), Case.What, Case.Also), Words.Contains(Case.Also));
 		const TSharedPtr<SButton> Button = Panel->SettingsRerunSetup.Pin();

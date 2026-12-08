@@ -5465,202 +5465,26 @@ void SPlaytestPanel::RebuildAccount()
 	{
 		return;
 	}
-	const UPlaytestSubsystem* B = UPlaytestSubsystem::Get();
-	const FPlaytestAccount Account = ShownAccount();
-	const EPlaytestAccountKind Kind = PlaytestAccount::UsageKind(Account, Prefs.Access, GetDefault<UPlaytestSettings>()->bUseWithAura);
-
-	// Rerun setup: the setup again, from its first step (one button, first in the row)
-	SettingsRerunSetup.Reset();
-	auto RerunSetup = [this](const FName& Style)
-	{
-		TSharedRef<SButton> Button = MakeRerunSetup(Style);
-		SettingsRerunSetup = Button;
-		return Button;
-	};
-	FText TagText;
-	EAutopilotTone Tone = EAutopilotTone::Success;
-	FLinearColor Outline = AutopilotColor::Rule();
-	TSharedRef<SVerticalBox> Body = SNew(SVerticalBox);
-	auto Add = [&Body](const TSharedRef<SWidget>& Widget)
-	{
-		Body->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[Widget];
-	};
-	auto Title = [&Add](const FText& Text) { Add(AutopilotUI::Body(Text, 15.f, AutopilotColor::Text(), true, EAutopilotFont::BodyMedium)); };
-	auto Line = [&Add](const FText& Text, float Px, const FLinearColor& Color) { Add(AutopilotUI::Body(Text, Px, Color)); };
-	// What Autopilot billed the Aura account this billing period, its days in it (nothing when Aura couldn't say):
-	// "Billing period (Oct 1 – Oct 31): $12.34 USD", the sum in mono
-	const bool bCompactPage = IsCompact();
-	auto PeriodBill = [&Add, &Account, bCompactPage]()
-	{
-		if (!Account.Bill.bKnown)
-		{
-			return;
-		}
-		const FString Dates = PlaytestAccount::PeriodDates(Account.Bill);
-		const FText Period = Str(Dates.IsEmpty() ? FString(TEXT("Billing period:")) : FString::Printf(TEXT("Billing period (%s):"), *Dates));
-		const FText Sum = Str(PlaytestAccount::Money(Account.Bill.Usd) + TEXT(" USD"));
-		if (bCompactPage)
-		{
-			Add(SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[AutopilotUI::Body(Period, 13.f, AutopilotColor::Text2())]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(Sum).Font(FAutopilotStyle::Font(EAutopilotFont::Mono, 13.f)).ColorAndOpacity(FSlateColor(AutopilotColor::Text2())).AutoWrapText(true)]);
-		}
-		else
-		{
-			Add(SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 4.f, 0.f)[AutopilotUI::Body(Period, 13.f, AutopilotColor::Text2(), false)]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[AutopilotUI::Mono(Sum, 13.f, FSlateColor(AutopilotColor::Text2()))]);
-		}
-	};
-	TSharedRef<SWrapBox> Row = ButtonRow();
-	// Aura's words while the team has no credits left for a run, red, under the bill; Add credits first in the row
-	auto OutOfCredits = [&Line, &Row, &Account]()
-	{
-		if (Account.OutOfCredits.IsEmpty())
-		{
-			return;
-		}
-		Line(Str(Account.OutOfCredits), 13.f, AutopilotColor::Red());
-		if (!Account.AddCreditsUrl.IsEmpty())
-		{
-			const FString Url = Account.AddCreditsUrl;
-			AddTo(Row, SmallButton(LOCTEXT("AddCredits", "Add credits"), "Autopilot.Button.Primary", FOnClicked::CreateLambda([Url]()
-			{
-				FPlatformProcess::LaunchURL(*Url, nullptr, nullptr);
-				return FReply::Handled();
-			})));
-		}
-	};
-	const ESignInView SignIn = SignInView();
-	const bool bSigningIn = SignIn == ESignInView::Preparing || SignIn == ESignInView::Waiting || SignIn == ESignInView::Error;
-	bool bServiceLine = true;  // (under the account in every mode but the Aura app's)
-	bool bRuled = true;        // (the buttons under a rule; a confirmation's without)
-	switch (Kind)
-	{
-	case EPlaytestAccountKind::Aura:
-		TagText = LOCTEXT("A_Aura", "Aura");
-		if (bConfirmSignOut)
-		{
-			bServiceLine = false;
-			bRuled = false;
-			Outline = AutopilotColor::RedLine();
-			Title(Account.Email.IsEmpty() ? LOCTEXT("A_SignOutAskAnon", "Sign out of Aura on this computer?")
-				: FText::Format(LOCTEXT("A_SignOutAsk", "Sign out {0} on this computer?"), Str(Account.Email)));
-			Line(LOCTEXT("A_SignOutWhat", "Every editor on this computer stops using Aura until you sign in again."), 13.f, AutopilotColor::Text3());
-			AddTo(Row, SmallButton(LOCTEXT("A_SignOut", "Sign out"), "Autopilot.Button.DangerFill", FOnClicked::CreateLambda([this]()
-			{
-				if (UPlaytestSubsystem* Bridge = UPlaytestSubsystem::Get())
-				{
-					Bridge->SignOutOfAura();  // (and asks for the account again)
-				}
-				bConfirmSignOut = false;
-				return FReply::Handled();
-			})));
-			AddTo(Row, SmallButton(LOCTEXT("S_Cancel", "Cancel"), "Autopilot.Button.Quiet", FOnClicked::CreateLambda([this]()
-			{
-				bConfirmSignOut = false;
-				return FReply::Handled();
-			})));
-			break;
-		}
-		Title(Account.Email.IsEmpty() ? LOCTEXT("A_AuraNoEmail", "Aura") : Str(Account.Email));
-		PeriodBill();
-		OutOfCredits();
-		AddTo(Row, RerunSetup("Autopilot.Button"));
-		{
-			const bool bCan = B && B->HasAccountFeature();
-			TSharedRef<SButton> SignOut = AutopilotUI::Button(LOCTEXT("A_SignOut", "Sign out"), "Autopilot.Button.Danger", FOnClicked::CreateLambda([this]()
-			{
-				bConfirmSignOut = true;
-				return FReply::Handled();
-			}), bCan, nullptr, true);
-			if (!bCan)
-			{
-				SignOut->SetToolTip(AutopilotUI::Tip(LOCTEXT("A_SignOutConnect", "Connect to the agent service to sign out")));
-			}
-			AddTo(Row, SignOut);
-		}
-		break;
-	case EPlaytestAccountKind::AuraApp:
-		bServiceLine = false;
-		TagText = LOCTEXT("A_AuraApp", "Aura app");
-		Title(LOCTEXT("A_AppService", "The Aura app’s agent service"));
-		if (Account.bKnown && Account.Mode == TEXT("aura") && Account.bSignedIn)
-		{
-			PeriodBill();  // (the Aura app's agent service says it the same way)
-			OutOfCredits();
-		}
-		AddTo(Row, RerunSetup("Autopilot.Button"));
-		break;
-	case EPlaytestAccountKind::OwnKeys:
-	{
-		TagText = LOCTEXT("A_Keys", "BYOK");
-		Tone = EAutopilotTone::Neutral;
-		Title(LOCTEXT("A_OwnKeys", "Your own keys"));
-		const FString Saved = PlaytestAccount::SavedKeysLine(Account);
-		if (!Saved.IsEmpty())
-		{
-			Add(SNew(STextBlock)
-				.Text(Str(Saved))
-				.Font(FAutopilotStyle::Font(EAutopilotFont::Mono, 11.f))
-				.ColorAndOpacity(FSlateColor(AutopilotColor::Text3()))
-				.AutoWrapText(true));
-		}
-		AddTo(Row, RerunSetup("Autopilot.Button"));
-		break;
-	}
-	case EPlaytestAccountKind::SignedOut:
-		TagText = LOCTEXT("A_SignedOut", "Signed out");
-		Tone = EAutopilotTone::Red;
-		if (!Account.Email.IsEmpty())
-		{
-			Title(Str(Account.Email));
-		}
-		Line(LOCTEXT("A_Ended", "Your Aura sign-in on this computer ended."), 13.f, AutopilotColor::Red());
-		if (bSigningIn)
-		{
-			Add(MakeSignInBody(true));
-		}
-		else
-		{
-			AddTo(Row, SmallButton(LOCTEXT("A_SignInAgain", "Sign in again"), "Autopilot.Button.Primary", FOnClicked::CreateLambda([this]()
-			{
-				BeginSignIn(false);  // (here, in place)
-				return FReply::Handled();
-			})));
-			AddTo(Row, RerunSetup("Autopilot.Button.Quiet"));
-		}
-		break;
-	case EPlaytestAccountKind::NotSetUp:
-	default:
-		TagText = LOCTEXT("A_NotSetUp", "Not set up");
-		Tone = EAutopilotTone::Amber;
-		Title(LOCTEXT("A_Choose", "Choose how to run Autopilot"));
-		AddTo(Row, RerunSetup("Autopilot.Button.Primary"));
-		break;
-	}
-	if (bServiceLine)
-	{
-		Add(MakeServiceLine());
-	}
-	if (Row->GetChildren()->Num())
-	{
-		if (bRuled)
-		{
-			Add(AutopilotUI::Rule());
-		}
-		Body->AddSlot().AutoHeight().Padding(0.f, bRuled ? 10.f : 12.f, 0.f, 0.f)[Row];
-	}
-	AccountBox->SetContent(Card(
-		SNew(SVerticalBox)
+	TSharedRef<SButton> RerunSetup = MakeRerunSetup("Autopilot.Button");
+	SettingsRerunSetup = RerunSetup;
+	TSharedRef<SVerticalBox> Body = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			CardHead(LOCTEXT("A_Account", "Account"), TagText, Tone)
+			CardHead(LOCTEXT("A_LocalAgent", "Local agent"), LOCTEXT("A_Local", "Local"), EAutopilotTone::Neutral)
 		]
-		+ SVerticalBox::Slot().AutoHeight()
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
 		[
-			Body
-		], Outline));
+			MakeServiceLine()
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
+		[
+			AutopilotUI::Rule()
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f).HAlign(HAlign_Left)
+		[
+			RerunSetup
+		];
+	AccountBox->SetContent(Card(Body));
 }
 // -- Remove Autopilot from this computer -----------------------------------------------------------------------------
 
