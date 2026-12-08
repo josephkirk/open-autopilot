@@ -1,10 +1,8 @@
 // The Autopilot window's first-run setup, shown in place of the window's content until preferences.json says
 // "onboarded" (and again from Rerun setup: the Settings page, the window's menu), as one setup for every engine and project:
 //
-//   1 ACCOUNT           sign in with Aura (the Aura app's agent service, or the user's own signing in through the
-//                       browser: the agent service does it, asked over the connection), or the user's own model keys,
-//                       Coding Agent and LLM provider (written to Autopilot/autopilot.env), or decide later
-//   2 AGENT SERVICE     installed once and started with the editor (AgentService.cs); skipped with the Aura app
+//   1 ACCOUNT           the local agent: the Coding Agent, LLM provider and key (written to Autopilot/autopilot.env)
+//   2 AGENT SERVICE     installed once and started with the editor (AgentService.cs)
 //   3 PRIVACY SETTINGS  whether runs' data is shared, and a recap; Finish (Next when step 4 may follow) writes
 //                       preferences.json and connects
 //   4 FIRST RUN         only when the agent service remembers nothing about this game (its memory_state): an Explore
@@ -24,13 +22,6 @@ namespace Autopilot.Playtest.Editor
         public const string TrainLine = "Enabling this sends recordings, screenshots, and agent traces and memories to the developers of Autopilot." +
                                         " For runs from your own Claude Code or Codex, the agent traces are its conversation during the run.";
 
-        /// <summary>The Aura card's line: what signing in with Aura means.</summary>
-        public const string AuraLine = "Autopilot is maintained by the developers behind Aura, the multiagent AI solution to " +
-                                       "Unreal and Unity game development. You can use your Aura subscription to run Autopilot. " +
-                                       "New users get free Aura credits.";
-
-        public const string ChoiceAuraApp = "aura_app";
-        public const string ChoiceAura = "aura";
         public const string ChoiceKeys = "own_keys";
         public const string ChoiceLater = "later";
 
@@ -38,17 +29,8 @@ namespace Autopilot.Playtest.Editor
         public bool SetupOpen;
         public int SetupStep = 1;
         public string SetupAccess = "";
-        /// <summary>What step 1 chose: aura_app | aura | own_keys | later ("" not yet).</summary>
+        /// <summary>What step 1 chose: own_keys | later ("" not yet).</summary>
         public string SetupChoice = "";
-        public string SetupEmail = "";
-        /// <summary>A browser sign-in is being prepared (the agent service installed, started, connected to).</summary>
-        public bool SigningIn;
-        /// <summary>What the Aura card says while the browser is open after Use another account (the other plugins
-        /// say the same).</summary>
-        public const string WrongAccount =
-            "If the page shows the wrong account, sign out of Aura in your browser, then open the sign-in page again.";
-        bool signInAnother;  // (the sign-in being prepared is Use another account's: signed out, then asked for the account)
-        bool creatingAccount;  // (Create Account opened Aura's account creation page: the Aura card says Sign in next)
         bool setupShare = true;
         string setupProblem = "";
         bool keysShown;
@@ -76,14 +58,10 @@ namespace Autopilot.Playtest.Editor
             SetupStep = 1;
             SetupAccess = "";
             SetupChoice = "";
-            SetupEmail = "";
-            SigningIn = false;
-            creatingAccount = false;
             setupProblem = "";
             keysShown = false;
             pickedAgent = "";
             pickedProvider = "";
-            EditorHost.Client?.ClearSignIn();
             EditorHost.Client?.AskAccount();  // (what the account is now, whatever was chosen before)
             Changed();
             Refresh(true);
@@ -104,8 +82,8 @@ namespace Autopilot.Playtest.Editor
         {
             var c = EditorHost.Client;
             var s = PlaytestSettings.Get();
-            return $"setup|{SetupStep}|{Wide}|{setupProblem}|{Aura.IsInstalled()}|{SetupChoice}|{SigningIn}|{keysShown}|{creatingAccount}|" +
-                   $"{c?.SignIn.State}|{c?.AccountVersion}|{c != null && c.Connected}|{c != null && c.CanSignIn}|" +
+            return $"setup|{SetupStep}|{Wide}|{setupProblem}|{SetupChoice}|{keysShown}|" +
+                   $"{c?.AccountVersion}|{c != null && c.Connected}|{c != null && c.CanAskAccount}|" +
                    $"{AgentService.Current}|{AgentService.Version}|{s.ServiceCommand.Length > 0}|" +
                    $"{c != null && c.RunActive}|{MemoryHasSomething(c)}|{MemoryEmpty(c)}|{c?.Problem}";
         }
@@ -132,9 +110,7 @@ namespace Autopilot.Playtest.Editor
             {
                 switch (SetupChoice)
                 {
-                    case ChoiceAura: return " · AURA";
-                    case ChoiceAuraApp: return " · AURA APP";
-                    case ChoiceKeys: return " · BYOK";
+                    case ChoiceKeys: return " · LOCAL";
                     default: return "";
                 }
             }
@@ -383,7 +359,6 @@ namespace Autopilot.Playtest.Editor
             s.Save();
             SetupChoice = ChoiceKeys;
             SetupAccess = Preferences.AccessOwnKeys;
-            SetupEmail = "";
             GoToStep(2);
         }
 
@@ -407,7 +382,7 @@ namespace Autopilot.Playtest.Editor
 
         void StartServiceForSetup()
         {
-            if (SetupChoice == ChoiceAuraApp || ServiceElsewhere(PlaytestSettings.Get())) return;
+            if (ServiceElsewhere(PlaytestSettings.Get())) return;
             if (AgentService.Current == AgentService.Phase.Idle) AgentService.Start();
         }
 
@@ -608,7 +583,7 @@ namespace Autopilot.Playtest.Editor
             page.Add(recap);
 
             var finish = Btn(MemoryHasSomething(EditorHost.Client) ? "Finish" : "Next", FinishSetup, "primary wide-btn");
-            var back = Btn("Back", () => GoToStep(SetupChoice == ChoiceAura || SetupChoice == ChoiceKeys ? 2 : 1), "quiet");
+            var back = Btn("Back", () => GoToStep(SetupChoice == ChoiceKeys ? 2 : 1), "quiet");
             if (Wide)
             {
                 // (Back at the left, Next / Finish at the right)
@@ -644,25 +619,12 @@ namespace Autopilot.Playtest.Editor
 
         string RecapAccount()
         {
-            switch (SetupChoice)
-            {
-                case ChoiceAura: return string.IsNullOrEmpty(SetupEmail) ? "Aura" : "Aura · " + SetupEmail;
-                case ChoiceAuraApp: return "Aura app";
-                case ChoiceKeys: return "BYOK";
-                default:
-                    switch (Preferences.Current.Access)
-                    {
-                        case Preferences.AccessAura: return "Aura";
-                        case Preferences.AccessOwnKeys: return "BYOK";
-                        default: return "Not chosen yet";
-                    }
-            }
+            return SetupChoice == ChoiceKeys || !string.IsNullOrEmpty(Preferences.Current.Access) ? "Local agent" : "Not chosen yet";
         }
 
         /// <summary>The recap's agent service line: the words, their colour, and a line under them (or null).</summary>
         (string text, string classes, string more) RecapService()
         {
-            if (SetupChoice == ChoiceAuraApp) return ("The Aura app runs it", "t-text", null);
             switch (AgentService.Current)
             {
                 case AgentService.Phase.Running: return ("Ready", "t-text", null);
@@ -696,13 +658,11 @@ namespace Autopilot.Playtest.Editor
                 SetupOpen = true;
                 SetupStep = 4;
                 setupProblem = "";
-                SigningIn = false;
                 Changed();
             }
             else EndSetup();
-            EditorHost.Client?.ClearSignIn();
-            // The account the agent service reported may be from before the choice (a sign-in happens before Finish
-            // writes access "aura"): asked again now, and again by the welcome of the connection below
+            // The account the agent service reported may be from before the choice: asked again now, and again by the
+            // welcome of the connection below
             client?.AskAccount();
             // Connect with the choices made: when already connected (the setup opened again), connect again; else
             // connect now (the agent service starts with it)
@@ -722,9 +682,6 @@ namespace Autopilot.Playtest.Editor
             SetupStep = 1;
             SetupAccess = "";
             SetupChoice = "";
-            SetupEmail = "";
-            SigningIn = false;
-            creatingAccount = false;
             setupProblem = "";
             keysShown = false;
             pickedAgent = "";

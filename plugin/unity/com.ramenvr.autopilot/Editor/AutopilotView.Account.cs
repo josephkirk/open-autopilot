@@ -1,8 +1,5 @@
 // The Settings page's account card (at its top): how Autopilot runs on this computer, from the agent service's account
-// frame (docs/protocol.md, Account) and preferences.json: through Aura (the email, what Autopilot billed this period,
-// Aura's words when the team is out of credits with Add credits, Sign out with an inline confirm), the Aura app, BYOK
-// (the saved keys' endings), or not set up; an ended Aura sign-in is signed in again in place (the same browser sign-in
-// as the first-run setup's, AutopilotView.Setup.cs).
+// frame (docs/protocol.md, Account): the local agent, the saved keys' endings, and the agent service's state.
 
 using UnityEngine.UIElements;
 using static Autopilot.Playtest.Editor.AutopilotUI;
@@ -11,8 +8,6 @@ namespace Autopilot.Playtest.Editor
 {
     public sealed partial class AutopilotView
     {
-        bool signOutConfirm;
-
         static void AccountHead(VisualElement card, string tag, string tone)
         {
             var head = Row("wrap");
@@ -145,9 +140,6 @@ namespace Autopilot.Playtest.Editor
             return row;
         }
 
-        /// <summary>What the account card shows: aura_app | aura | signed_out | own_keys (BYOK) | none.</summary>
-        public static string AccountCornerKind(AccountInfo account, string access, bool useWithAura) => "own_keys";
-
         VisualElement AccountCorner()
         {
             var card = Card("plate stack-10 account");
@@ -160,8 +152,5 @@ namespace Autopilot.Playtest.Editor
             AccountButtons(card).Add(RerunSetupButton("small"));
             return card;
         }
-
-        /// <summary>The BYOK account card's title.</summary>
-        public const string OwnKeysTitle = "Your own keys";
     }
 }

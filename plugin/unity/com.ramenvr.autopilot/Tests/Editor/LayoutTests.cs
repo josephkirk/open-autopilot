@@ -377,8 +377,7 @@ namespace Autopilot.Playtest.Tests
             v.SetupOpen = true;
             v.SetupStep = step;
             v.SetupChoice = choice;
-            v.SetupAccess = choice == AutopilotView.ChoiceKeys ? Preferences.AccessOwnKeys : choice == "" ? "" : Preferences.AccessAura;
-            v.SetupEmail = choice == AutopilotView.ChoiceAura ? Email : "";
+            v.SetupAccess = choice == AutopilotView.ChoiceKeys ? Preferences.AccessOwnKeys : "";
             KeysShown.SetValue(v, keys);
         }
 
@@ -389,57 +388,16 @@ namespace Autopilot.Playtest.Tests
         [Test]
         public void SetupStep1Fits()
         {
-            notSaid.AddRange(new[] { "Optional, e.g. Anthropic API key", "Optional, Anthropic API key", "Optional, OpenAI API key",
-                "Choose how to run it", "Autopilot learns your game", "Leave empty", "Not sure yet", "Use Ramen's models", "e.g. TypeSafe",
-                "Decide later", "Billed to your Aura plan." });
-            // (as it is here, and with the Aura app found: the BYOK card is the same in both)
-            foreach (var auraApp in new[] { false, true })
-            {
-                Aura.InstalledOverride = auraApp;
-                Check(auraApp ? "step 1, the Aura app found" : "step 1", v => Setup(v, 1), null,
-                    "1 ACCOUNT", "2 AGENT SERVICE", "3 PRIVACY SETTINGS", "4 FIRST RUN", "Welcome to Autopilot",
-                    "Sign in with Aura", AutopilotView.AuraLine, "Create Account", "Sign in",
-                    "Bring your own keys (BYOK)", "Decision provider API key", "Optional", "Coding Agent", "OpenCode",
-                    "LLM provider API key", "Anthropic", "Use my keys", "Hide");
-            }
-
-            // The BYOK card as step 1 opens: folded, Show opens it
-            notSaid.AddRange(new[] { "Decision provider API key", "Use my keys", "Hide" });
-            Check("step 1, BYOK folded", v => Setup(v, 1, keys: false), null, "Sign in with Aura", AutopilotView.AuraLine, "Bring your own keys (BYOK)", "Show");
-            notSaid.RemoveRange(notSaid.Count - 3, 3);
-
-            // The Aura app found or not: Create Account is the main choice, Sign in the other, after it
-            foreach (var auraApp in new[] { false, true })
-            foreach (var size in Sizes)
-            {
-                Aura.InstalledOverride = auraApp;
-                Show(size, v => Setup(v, 1));
-                var buttons = host.Query(className: "btn").ToList().Where(b => Shown(b, host)).ToList();
-                Assert.IsFalse(buttons.Any(b => b.Q<Label>()?.text == "Use Aura app"), $"no Use Aura app at {size}");
-                var create = buttons.Single(b => b.Q<Label>()?.text == "Create Account");
-                var signIn = buttons.Single(b => b.Q<Label>()?.text == "Sign in");
-                Assert.IsTrue(create.ClassListContains("primary"), $"Create Account the main button at {size}");
-                Assert.IsFalse(signIn.ClassListContains("primary"), $"Sign in not the main button at {size}");
-                Assert.IsTrue(signIn.ClassListContains("quiet"), $"Sign in quiet at {size}");
-                Assert.Less(buttons.IndexOf(create), buttons.IndexOf(signIn), $"Create Account first at {size}");
-            }
-            Aura.InstalledOverride = null;
-
-            // Create Account's next page (only the flag set: no browser opened from a test): finish in the browser, then
-            // Sign in, the main button
-            Check("step 1, creating an account", v => { Setup(v, 1); CreatingAccount.SetValue(v, true); }, null,
-                "Sign in with Aura", "Finish creating your Aura account",
-                "Once you have created your account, sign in and start using Autopilot", "Sign in");
-            foreach (var size in Sizes)
-            {
-                Show(size, v => { Setup(v, 1); CreatingAccount.SetValue(v, true); });
-                var buttons = host.Query(className: "btn").ToList().Where(b => Shown(b, host)).ToList();
-                Assert.IsFalse(buttons.Any(b => b.Q<Label>()?.text == "Create Account"), $"no Create Account at {size}");
-                Assert.IsTrue(buttons.Single(b => b.Q<Label>()?.text == "Sign in").ClassListContains("primary"), $"Sign in the main button at {size}");
-            }
+            // Step 1 is the local agent's setup: no Aura sign-in, account creation or decision key
+            notSaid.AddRange(new[] { "Sign in with Aura", "Create Account", "Sign in", "Bring your own keys (BYOK)",
+                "Decision provider API key", "Billed to your Aura plan.", "Choose how to run it", "Decide later" });
+            Check("step 1", v => Setup(v, 1), null,
+                "1 ACCOUNT", "2 AGENT SERVICE", "3 PRIVACY SETTINGS", "4 FIRST RUN", "Welcome to Autopilot",
+                "Local agent setup", "Coding Agent", "OpenCode", "LLM provider API key", "Anthropic", "Continue");
+            // (the fields show even when the card was folded before: step 1 has nothing else)
+            Check("step 1, folded before", v => Setup(v, 1, keys: false), null, "Local agent setup", "Coding Agent", "Continue");
+            notSaid.Clear();
         }
-
-        static readonly FieldInfo CreatingAccount = typeof(AutopilotView).GetField("creatingAccount", BindingFlags.Instance | BindingFlags.NonPublic);
 
         static readonly MethodInfo UseMyKeys = typeof(AutopilotView).GetMethod("UseMyKeys", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -632,81 +590,30 @@ namespace Autopilot.Playtest.Tests
         }
 
         [Test]
-        public void SetupSignInFits()
-        {
-            AgentService.TestState(AgentService.Phase.Installing);
-            notSaid.AddRange(new[] { "The first time, Autopilot", "This tab carries on by itself", "Runs use Ramen's models",
-                "Bring your own keys (BYOK)", "Available after you cancel", "Decision provider API key" });
-            // (no keys card meanwhile: Cancel brings the choices back)
-            Check("getting ready", v =>
-            {
-                Setup(v, 1);
-                v.SigningIn = true;
-            }, null, "Getting ready", "Setting up the agent service…", "Starting the agent service…", "Finish signing in in your browser…",
-                "Cancel");
-
-            var c = Client();
-            c.TestReceive("{\"type\": \"aura_sign_in\", \"state\": \"waiting\", \"url\": \"https://app.tryaura.dev/auth/cli?code=AB12CD34EF56GH78IJ90KL12MN34OP56\"}");
-            notSaid.Add(AutopilotView.WrongAccount);  // (a plain sign-in says nothing about the wrong account)
-            Check("waiting for the browser", v => Setup(v, 1), null,
-                "In your browser", "Finish signing in in your browser…",
-                "app.tryaura.dev", "Open again", "Copy link", "Cancel");
-            notSaid.Remove(AutopilotView.WrongAccount);
-            c.SignIn.AnotherAccount = true;  // (Use another account's sign-in)
-            Check("waiting for the browser, another account", v => Setup(v, 1), null,
-                "In your browser", "Finish signing in in your browser…", AutopilotView.WrongAccount, "Open again", "Cancel");
-            c.SignIn.AnotherAccount = false;
-
-            // The connection to the agent service gone meanwhile: being prepared again (asked again once connected), or
-            // the agent service's problem with Try again
-            c.TestConnected(false);
-            AgentService.TestState(AgentService.Phase.Running, ServiceUrl);
-            notSaid.AddRange(new[] { "Open again", "Copy link", "In your browser" });
-            Check("waiting, the connection gone", v => Setup(v, 1), null, "Getting ready", "Starting the agent service…", "Cancel");
-            AgentService.TestState(AgentService.Phase.Failed, problem: "The agent service stopped (exit code 1).");
-            Check("waiting, the agent service failed", v => Setup(v, 1), null,
-                "Getting ready", "The agent service stopped (exit code 1).", AutopilotView.ViewLogs, "Try again", "Cancel");
-            notSaid.Clear();
-            notSaid.AddRange(new[] { "Runs use Ramen's models" });
-            AgentService.TestState(AgentService.Phase.Running, ServiceUrl);
-            c.TestConnected(true);
-
-            c.TestReceive($"{{\"type\": \"aura_sign_in\", \"state\": \"signed_in\", \"email\": \"{Email}\"}}");
-            Check("signed in", v => Setup(v, 1, keys: false), null,
-                "Signed in", "Signed in as", Email, "Continue", "Use another account",
-                "Bring your own keys (BYOK)", "Show");
-            notSaid.Clear();
-
-            c.TestReceive("{\"type\": \"aura_sign_in\", \"state\": \"error\", \"reason\": \"denied\"}");
-            if (!Aura.IsInstalled())
-                Check("sign-in denied", v => Setup(v, 1), null, "Not signed in", "Sign-in was cancelled in the browser.", "Try again");
-        }
-
-        [Test]
         public void SetupStep2Fits()
         {
             notSaid.AddRange(new[] { "The agent service runs the agent", "Nothing to run in a terminal", "your Aura sign-in", "the keys you saved",
                 "Open settings", "Start it yourself", "automatically is off" });
             AgentService.TestState(AgentService.Phase.NotInstalled);
-            Check("not installed", v => Setup(v, 2, AutopilotView.ChoiceAura), null,
-                "1 ACCOUNT · AURA", "Set up the agent service", "Not installed on this computer", AutopilotView.NotInstalledLine,
+            Check("not installed", v => Setup(v, 2, AutopilotView.ChoiceKeys), null,
+                "1 ACCOUNT · LOCAL", "Set up the agent service", "Not installed on this computer", AutopilotView.NotInstalledLine,
                 "Install", "I’ll do it later", "Back");
             Check("not installed, own keys", v => Setup(v, 2, AutopilotView.ChoiceKeys), null,
-                "1 ACCOUNT · BYOK", "Not installed on this computer", "Install");
+                "1 ACCOUNT · LOCAL", "Not installed on this computer", "Install");
 
             AgentService.TestState(AgentService.Phase.Installing);
-            Check("installing", v => Setup(v, 2, AutopilotView.ChoiceAura), null, "Set up the agent service", "Installing the agent service…", "Continue", "Back");
+            Check("installing", v => Setup(v, 2, AutopilotView.ChoiceKeys), null, "Set up the agent service", "Installing the agent service…", "Continue", "Back");
 
             AgentService.TestState(AgentService.Phase.Running, ServiceUrl);
-            Check("ready", v => Setup(v, 2, AutopilotView.ChoiceAura), null,
+            Check("ready", v => Setup(v, 2, AutopilotView.ChoiceKeys), null,
                 "Set up the agent service", "Agent service ready", "Starts with your editor", ServiceUrl, "Continue", "Back");
 
             AgentService.TestState(AgentService.Phase.InstallFailed, problem: InstallProblem);
-            Check("install failed", v => Setup(v, 2, AutopilotView.ChoiceAura), null,
+            Check("install failed", v => Setup(v, 2, AutopilotView.ChoiceKeys), null,
                 "Couldn't install the agent service (see", "install-20261013-141502.log", AutopilotView.ViewLogs, "Try again", "I’ll do it later", "Back");
 
             AgentService.TestState(AgentService.Phase.NoInstaller);
-            Check("no installer", v => Setup(v, 2, AutopilotView.ChoiceAura), null,
+            Check("no installer", v => Setup(v, 2, AutopilotView.ChoiceKeys), null,
                 "No agent service found", "Agent service command", "Start", "Or run", "autopilot serve", "Copy", "I’ll do it later");
             notSaid.Clear();
         }
@@ -720,16 +627,17 @@ namespace Autopilot.Playtest.Tests
             Assert.AreEqual(share, AutopilotView.TrainLine);
             // Not known yet what the agent service remembers about this game: the first run may follow (Next, 4 steps)
             AgentService.TestState(AgentService.Phase.NotInstalled);
-            notSaid.AddRange(new[] { "Finish", "code export", "text export", "Autopilot offers to install it", "You can change this any time" });
-            Check("privacy, own keys", v => Setup(v, 3, AutopilotView.ChoiceKeys), null,
-                "Privacy settings", "Share my runs to improve Autopilot", share, "Account", "BYOK", "Agent service",
+            notSaid.AddRange(new[] { "Finish", "code export", "text export", "Autopilot offers to install it", "You can change this any time",
+                "Share my runs to improve Autopilot", share, "Aura" });
+            Check("privacy, local agent", v => Setup(v, 3, AutopilotView.ChoiceKeys), null,
+                "Privacy settings", "Run recordings and memories stay on this computer.", "Account", "Local agent", "Agent service",
                 "Not installed yet", "4 FIRST RUN", "Next", "Back");
             AgentService.TestState(AgentService.Phase.Running, ServiceUrl);
-            Check("privacy, Aura", v => Setup(v, 3, AutopilotView.ChoiceAura), null,
-                "Privacy settings", "Aura · " + Email, "Ready", "4 FIRST RUN", "Next", "Back");
+            Check("privacy, the agent service ready", v => Setup(v, 3, AutopilotView.ChoiceKeys), null,
+                "Privacy settings", "Local agent", "Ready", "4 FIRST RUN", "Next", "Back");
             var c = Client();
             c.TestReceive("{\"type\": \"memory_state\", \"runs\": 0, \"notes\": false, \"lib\": false}");
-            Check("privacy, nothing remembered", v => Setup(v, 3, AutopilotView.ChoiceAura), null, "4 FIRST RUN", "Next", "Back");
+            Check("privacy, nothing remembered", v => Setup(v, 3, AutopilotView.ChoiceKeys), null, "4 FIRST RUN", "Next", "Back");
             notSaid.Clear();
 
             // Something remembered (runs, notes or code of its own): no first run, Finish ends the setup
@@ -737,7 +645,7 @@ namespace Autopilot.Playtest.Tests
             foreach (var memory in new[] { "{\"runs\": 2, \"notes\": false, \"lib\": false}", "{\"runs\": 0, \"notes\": true, \"lib\": false}", "{\"runs\": 0, \"notes\": false, \"lib\": true}" })
             {
                 c.TestReceive("{\"type\": \"memory_state\", " + memory.Substring(1));
-                Check("privacy, remembered " + memory, v => Setup(v, 3, AutopilotView.ChoiceAura), null,
+                Check("privacy, remembered " + memory, v => Setup(v, 3, AutopilotView.ChoiceKeys), null,
                     "1 ACCOUNT", "3 PRIVACY SETTINGS", "Finish", "Back");
             }
             notSaid.Clear();
@@ -753,7 +661,7 @@ namespace Autopilot.Playtest.Tests
                 Preferences.Update(new Dictionary<string, object> { ["onboarded"] = false });
                 var c = Client();
                 if (memory != null) c.TestReceive(memory);
-                var view = Show(new Vector2Int(560, 900), v => Setup(v, 3, AutopilotView.ChoiceAura));
+                var view = Show(new Vector2Int(560, 900), v => Setup(v, 3, AutopilotView.ChoiceKeys));
                 typeof(AutopilotView).GetMethod("FinishSetup", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(view, null);
                 var what = memory == null ? "not known yet" : "nothing remembered";
                 Assert.IsTrue(Preferences.Current.Onboarded, $"the choices saved at Next ({what})");
@@ -770,7 +678,7 @@ namespace Autopilot.Playtest.Tests
             // Connected, not told yet what is remembered: waiting, with Skip
             var c = Client();
             notSaid.AddRange(new[] { "Explore and finish", "Back" });
-            Check("first run, waiting", v => Setup(v, 4, AutopilotView.ChoiceAuraApp), null,
+            Check("first run, waiting", v => Setup(v, 4, AutopilotView.ChoiceKeys), null,
                 "1 ACCOUNT · AURA APP", "3 PRIVACY SETTINGS", "4 FIRST RUN", AutopilotView.FirstRunTitle,
                 "Checking what Autopilot remembers about this game…", "Skip");
             notSaid.Clear();
@@ -780,7 +688,7 @@ namespace Autopilot.Playtest.Tests
             notSaid.AddRange(new[] { "Back", "Plays for the minutes below", "Recommended, not required", "its memory is empty" });
             Assert.AreEqual("You’ve never used Autopilot with this game before. To help Autopilot understand your game, use this first exploration run and watch it improve. Autopilot still works if you skip this step.",
                 AutopilotView.FirstRunLine);
-            Check("first run, nothing remembered", v => Setup(v, 4, AutopilotView.ChoiceAuraApp), null,
+            Check("first run, nothing remembered", v => Setup(v, 4, AutopilotView.ChoiceKeys), null,
                 "4 FIRST RUN", AutopilotView.FirstRunTitle, AutopilotView.FirstRunLine, "Explore your game", "Recommended",
                 "Minutes", "Explore and finish", "Skip and finish");
             notSaid.Clear();
@@ -788,7 +696,7 @@ namespace Autopilot.Playtest.Tests
             // The minutes are Explore's own (10 unless changed); Explore and finish starts that run, shows it and closes the setup
             var settings = PlaytestSettings.Get();
             settings.ExploreMinutes = 10;
-            var view = Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceAuraApp));
+            var view = Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceKeys));
             Assert.AreEqual(10, host.Q<IntegerField>().value);
             var explore = host.Query(className: "btn").ToList().Single(b => b.Q<Label>()?.text == "Explore and finish");
             Assert.IsTrue(explore.ClassListContains("primary"));
@@ -808,7 +716,7 @@ namespace Autopilot.Playtest.Tests
 
             // A run going: Explore and finish can't be pressed
             Assert.IsTrue(c.RunActive);
-            Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceAuraApp));
+            Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceKeys));
             Assert.IsTrue(host.Query(className: "btn").ToList().Single(b => b.Q<Label>()?.text == "Explore and finish").ClassListContains("off"), "greyed mid-run");
             client.Disconnect();
             client = null;
@@ -816,14 +724,14 @@ namespace Autopilot.Playtest.Tests
             // Skip and finish: the setup closed, nothing started
             c = Client();
             c.TestReceive(MemoryEmptyFrame);
-            view = Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceAuraApp));
+            view = Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceKeys));
             sent.Clear();
             view.SkipFirstRun();
             Assert.IsFalse(view.SetupOpen);
             Assert.IsFalse(sent.Any(s => Json.Str(Json.ParseObject(s), "type") == "start"), "Skip starts nothing");
 
             // Something remembered: step 4 isn't needed, the setup closes by itself
-            view = Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceAuraApp));
+            view = Show(new Vector2Int(560, 900), v => Setup(v, 4, AutopilotView.ChoiceKeys));
             Assert.IsTrue(view.SetupOpen);
             c.TestReceive("{\"type\": \"memory_state\", \"runs\": 3, \"notes\": true, \"lib\": false}");
             view.Refresh(false);
@@ -846,7 +754,7 @@ namespace Autopilot.Playtest.Tests
                 for (var step = 1; step <= 4; ++step)
                 {
                     var at = step;
-                    Show(size, v => Setup(v, at, at == 1 ? "" : AutopilotView.ChoiceAura));
+                    Show(size, v => Setup(v, at, at == 1 ? "" : AutopilotView.ChoiceKeys));
                     var page = host.Q(className: "page");
                     Assert.IsTrue(page.ClassListContains("setup"), $"step {step}'s column at {size}");
                     columns.Add(page.worldBound);
@@ -887,102 +795,55 @@ namespace Autopilot.Playtest.Tests
         [Test]
         public void SettingsPageFits()
         {
-            Assert.AreEqual(ShareLine, AutopilotView.ShareLine);
             Assert.AreEqual(ResearchLine, AutopilotView.ResearchLine);
             Assert.AreEqual(DetectorsLine, AutopilotView.DetectorsLine);
             var sharing = new List<string>
             {
-                "Share runs to improve Autopilot", ShareLine,
+                "Run data", "Run recordings and memories stay on this computer.", "Data sharing off",
                 "RESEARCH AGENT", ResearchLine,
                 "BUG DETECTORS", DetectorsLine,
                 "Uninstall Autopilot", "Uninstall",
             };
             Assert.AreEqual(0, AutopilotUsage.Entries.Count, "the test's own ledger starts empty");
             sharing.Add("No usage yet.");
-            // (no Time limit here: the composer's own, kept per project)
+            // (no Time limit here: the composer's own, kept per project; no Aura account, sign-in or bill)
             notSaid.AddRange(new[] { "Time limit", "TIME LIMIT", "Set the time limit for every run", "Ramen's models, billed to your Aura plan", "Autopilot this period", "Billed", "How long a verify or goal run",
                 "A change applies from the next connection", "Once a run has used the models", "before your first run", "DATA SHARING",
-                "Shared runs not sent yet", "code export" });
+                "Shared runs not sent yet", "code export", "Share runs to improve Autopilot", ShareLine, "Sign out", "Sign in again",
+                "Billing period", "Aura app", "Signed out", NoCredits, AutopilotView.AddCredits });
             Check("Settings, not set up", Settings, null, sharing.Concat(new[]
             {
-                "Account", "Not set up", "Choose how to run Autopilot", "Rerun setup",
+                "Account", "Local", "Local agent setup", "Rerun setup",
                 "Agent service: starts when Autopilot connects",
             }).ToArray());
 
+            // Aura preferences from before: the same local card
             Preferences.Update(new Dictionary<string, object> { ["access"] = Preferences.AccessAura });
             PlaytestSettings.Get().UseWithAura = true;
-            notSaid.Add("Sign out in the Aura app");
-            Check("Settings, the Aura app", Settings, null, "Aura app", "The Aura app’s agent service", "Rerun setup");
+            Check("Settings, Aura preferences from before", Settings, null, "Local agent setup", "Rerun setup");
             PlaytestSettings.Get().UseWithAura = false;
 
             var c = Client();
             AgentService.TestState(AgentService.Phase.Running, ServiceUrl);
-            // (Aura couldn't say what Autopilot billed this period: no line for it)
-            c.TestReceive($"{{\"type\": \"account\", \"mode\": \"aura\", \"email\": \"{Email}\", \"signed_in\": true, \"keys\": {{\"decision\": null, \"llm\": null}}, \"bill\": null}}");
-            Check("Settings, Aura", Settings, null, "Aura", Email, "Agent service: running",
-                ServiceUrl, "Rerun setup", "Sign out");
-            notSaid.Clear();
-            notSaid.Add("Ramen's models, billed to your Aura plan");
-
-            // What Autopilot billed this period, a long one too
-            c.TestReceive($"{{\"type\": \"account\", \"mode\": \"aura\", \"email\": \"{Email}\", \"signed_in\": true, \"keys\": {{}}, " +
-                          "\"bill\": {\"usd\": 12.34, \"runs\": 38, \"from\": \"2026-10-01\", \"to\": \"2026-10-31\"}}");
-            Check("Settings, Aura, this period", Settings, null, "Billing period (Oct 1 – Oct 31):", "$12.34 USD", Email, "Sign out");
-            c.TestReceive($"{{\"type\": \"account\", \"mode\": \"aura\", \"email\": \"{Email}\", \"signed_in\": true, \"keys\": {{}}, " +
-                          "\"bill\": {\"usd\": 1234567.891, \"runs\": 1234567, \"from\": \"2026-12-01\", \"to\": \"2027-01-31\"}}");
-            Check("Settings, Aura, a long period", Settings, null, "Billing period (Dec 1, 2026 – Jan 31, 2027):", "$1,234,567.89 USD", Email);
-
-            // Out of credits: Aura's words in red under the bill, Add credits first in the card's buttons
+            // An Aura account frame from an older agent service: the same local card, no bill or credits
             c.TestReceive(AuraAccount(Credits(CreditsUrl)));
-            Check("Settings, Aura, out of credits", Settings, null, "Billing period (Oct 1 – Oct 31):", NoCredits, AutopilotView.AddCredits, "Rerun setup", "Sign out");
-            CreditsOnTheCard();
-            // (the Aura app's agent service says it the same way)
-            PlaytestSettings.Get().UseWithAura = true;
-            Check("Settings, the Aura app, out of credits", Settings, null, "The Aura app’s agent service", "Billing period (Oct 1 – Oct 31):", NoCredits, AutopilotView.AddCredits, "Rerun setup");
-            CreditsOnTheCard();
-            PlaytestSettings.Get().UseWithAura = false;
-            // Aura named no page: its words, no button
-            c.TestReceive(AuraAccount(Credits(null)));
-            Check("Settings, Aura, out of credits, no page", Settings, null, NoCredits, "Rerun setup", "Sign out");
-            Assert.IsFalse(host.Q(className: "account").Query(className: "btn").ToList().Any(b => b.Q<Label>()?.text == AutopilotView.AddCredits), "no Add credits");
-            // Credits again: neither
-            c.TestReceive(AuraAccount(""));
-            notSaid.AddRange(new[] { NoCredits, AutopilotView.AddCredits });
-            Check("Settings, Aura, credits again", Settings, null, "Billing period (Oct 1 – Oct 31):", "Sign out");
-            notSaid.Remove(NoCredits);
-            notSaid.Remove(AutopilotView.AddCredits);
-            c.TestReceive(AuraAccount(Credits(CreditsUrl)));
-
-            var confirm = typeof(AutopilotView).GetField("signOutConfirm", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(confirm);
-            Check("Settings, signing out", v =>
-            {
-                Settings(v);
-                confirm.SetValue(v, true);
-            }, null, $"Sign out {Email} on this computer?",
-                "Every editor on this computer stops using Aura until you sign in again.", "Sign out", "Cancel");
-
-            // (signed out: no bill, no credits' words)
-            notSaid.AddRange(new[] { "Billing period", "Sign in again to keep running with Aura", NoCredits, AutopilotView.AddCredits });
-            c.TestReceive($"{{\"type\": \"account\", \"mode\": \"aura\", \"email\": \"{Email}\", \"signed_in\": false, " +
-                          "\"bill\": {\"usd\": 12.34, \"runs\": 38, \"from\": \"2026-10-01\", \"to\": \"2026-10-31\"}" + Credits(CreditsUrl) + "}");
-            Check("Settings, signed out", Settings, null, "Signed out", Email, "Your Aura sign-in on this computer ended.", "Sign in again", "Rerun setup");
+            Check("Settings, an Aura account frame", Settings, null, "Local agent setup", "Agent service: running", ServiceUrl, "Rerun setup");
 
             AgentService.TestState(AgentService.Phase.Failed, problem: @"The agent service stopped (see C:\Users\someone\AppData\Local\Autopilot\logs\agent-service-20261013-141630.log)");
             c.TestReceive("{\"type\": \"account\", \"mode\": \"own_keys\", \"signed_in\": false, \"keys\": {\"decision\": \"••••a91f\", \"llm\": \"••••3c2e\"}, " +
                           "\"coding_agent\": \"opencode\", \"llm_provider\": \"openrouter\"}");
-            Check("Settings, BYOK", Settings, null, "BYOK", "Saved on this computer: Decision provider ••••a91f · Coding Agent: OpenCode (OpenRouter) ••••3c2e",
+            Check("Settings, keys saved", Settings, null, "Local agent setup", "Saved on this computer: Decision provider ••••a91f · Coding Agent: OpenCode (OpenRouter) ••••3c2e",
                 AutopilotView.ServiceDidntStart, AutopilotView.ViewLogs, "Rerun setup");
             c.TestReceive("{\"type\": \"account\", \"mode\": \"own_keys\", \"signed_in\": false, \"keys\": {\"decision\": \"••••a91f\", \"llm\": \"••••3c2e\"}, " +
                           "\"coding_agent\": \"claude\", \"llm_provider\": \"anthropic\"}");
-            Check("Settings, BYOK, Claude Code", Settings, null, "Saved on this computer: Decision provider ••••a91f · Coding Agent: Claude Code (Anthropic) ••••3c2e");
+            Check("Settings, keys saved, Claude Code", Settings, null, "Saved on this computer: Decision provider ••••a91f · Coding Agent: Claude Code (Anthropic) ••••3c2e");
             // (an agent service from before coding_agent and llm_provider: OpenCode and Anthropic, its defaults)
             c.TestReceive("{\"type\": \"account\", \"mode\": \"own_keys\", \"signed_in\": false, \"keys\": {\"decision\": \"••••a91f\", \"llm\": \"••••3c2e\"}}");
-            Check("Settings, BYOK, Anthropic", Settings, null, "Saved on this computer: Decision provider ••••a91f · Coding Agent: OpenCode (Anthropic) ••••3c2e");
+            Check("Settings, keys saved, Anthropic", Settings, null, "Saved on this computer: Decision provider ••••a91f · Coding Agent: OpenCode (Anthropic) ••••3c2e");
             // (no keys saved: just the tag, the agent service's line and the button)
             c.TestReceive("{\"type\": \"account\", \"mode\": \"own_keys\", \"signed_in\": false, \"keys\": {\"decision\": null, \"llm\": null}}");
             notSaid.Add("Saved on this computer");
-            Check("Settings, BYOK, no keys saved", Settings, null, "BYOK", AutopilotView.ViewLogs, "Rerun setup");
+            Check("Settings, no keys saved", Settings, null, "Local agent setup", AutopilotView.ViewLogs, "Rerun setup");
 
             AgentService.TestState(AgentService.Phase.NotInstalled);
             Check("Settings, not installed", Settings, null, "Agent service: not installed", "Install");
@@ -1000,21 +861,6 @@ namespace Autopilot.Playtest.Tests
         static string AuraAccount(string more) =>
             $"{{\"type\": \"account\", \"mode\": \"aura\", \"email\": \"{Email}\", \"signed_in\": true, \"keys\": {{}}, " +
             "\"bill\": {\"usd\": 12.34, \"runs\": 38, \"from\": \"2026-10-01\", \"to\": \"2026-10-31\"}" + more + "}";
-
-        /// <summary>The account card as laid out last: Aura's words in red right under the bill, Add credits first in
-        /// its buttons.</summary>
-        void CreditsOnTheCard()
-        {
-            var card = host.Q(className: "account");
-            var line = card.Q<Label>(className: "credits-line");
-            Assert.IsNotNull(line, "the credits' line");
-            Assert.AreEqual(AutopilotUI.Hex("#e26a62"), line.resolvedStyle.color, "in red");
-            var bill = card.Q(className: "bill-line");
-            Assert.AreEqual(card.IndexOf(bill) + 1, card.IndexOf(line), "under the bill");
-            var first = card.Q(className: "buttons").Children().First();
-            Assert.AreEqual(AutopilotView.AddCredits, first.Q<Label>().text, "Add credits first in the buttons");
-            Assert.IsTrue(first.ClassListContains("primary"));
-        }
 
         /// <summary>Out of Aura credits: Aura's words in a red callout right over the composer's box, with Add credits
         /// when Aura names where; Run stays as it is (Aura checks again when a run starts); gone once an account frame
@@ -1486,7 +1332,7 @@ namespace Autopilot.Playtest.Tests
                 // While the first-run setup is open it stays open
                 c.TestReceive("{\"type\": \"run_started\", \"run\": {\"kind\": \"goal\", \"goal\": \"Light a lantern\", \"by\": \"codex\"}}");
                 mine.Add(AutopilotSession.Current);
-                var view = Show(new Vector2Int(560, 900), v => Setup(v, 3, AutopilotView.ChoiceAura));
+                var view = Show(new Vector2Int(560, 900), v => Setup(v, 3, AutopilotView.ChoiceKeys));
                 Assert.IsTrue(view.SetupOpen);
                 words = Words();
                 StringAssert.Contains("Privacy settings", words);
@@ -1781,16 +1627,15 @@ namespace Autopilot.Playtest.Tests
         {
             var c = Client();
             Assert.IsTrue(SentAccount(), "the welcome asks for the account");
-            // Signed in on step 1: the account frame sent then still says "none" (access isn't "aura" until Finish)
+            // Keys saved on step 1: the account frame sent then still says "none" (access isn't saved until Finish)
             c.TestReceive("{\"type\": \"account\", \"mode\": \"none\", \"signed_in\": false}");
-            c.TestReceive($"{{\"type\": \"aura_sign_in\", \"state\": \"signed_in\", \"email\": \"{Email}\"}}");
             // (the game remembered already: Finish ends the setup, no first run)
             c.TestReceive("{\"type\": \"memory_state\", \"runs\": 2, \"notes\": true, \"lib\": false}");
-            var view = Show(new Vector2Int(560, 900), v => Setup(v, 3, AutopilotView.ChoiceAura));
+            var view = Show(new Vector2Int(560, 900), v => Setup(v, 3, AutopilotView.ChoiceKeys));
             sent.Clear();
             typeof(AutopilotView).GetMethod("FinishSetup", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(view, null);
             Assert.IsTrue(SentAccount(), "Finish asks for the account");
-            Assert.AreEqual(Preferences.AccessAura, Preferences.Current.Access);
+            Assert.AreEqual(Preferences.AccessOwnKeys, Preferences.Current.Access);
             Assert.IsTrue(Preferences.Current.Onboarded);
             Assert.IsFalse(view.SetupOpen, "Finish ended the setup");
 
@@ -1802,12 +1647,13 @@ namespace Autopilot.Playtest.Tests
             sent.Clear();
             view.ShowPage("settings");
             Assert.IsTrue(SentAccount(), "opening the Settings page asks for the account");
-            c.TestReceive($"{{\"type\": \"account\", \"mode\": \"aura\", \"email\": \"{Email}\", \"signed_in\": true}}");
+            c.TestReceive("{\"type\": \"account\", \"mode\": \"own_keys\", \"signed_in\": false, \"keys\": {\"decision\": null, \"llm\": \"••••3c2e\"}}");
             view.Refresh(true);
             Layout();
             var words = Words();
-            StringAssert.Contains(Email, words);
-            StringAssert.Contains("Sign out", words);
+            StringAssert.Contains("Local agent setup", words);
+            StringAssert.Contains("••••3c2e", words);
+            StringAssert.DoesNotContain("Sign out", words);
             StringAssert.DoesNotContain("SIGNED OUT", words);
             StringAssert.DoesNotContain("NOT SET UP", words);
 

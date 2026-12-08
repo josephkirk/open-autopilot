@@ -1,8 +1,6 @@
-// The agent service's account and aura_sign_in frames (docs/protocol.md, Account) as the window takes them: the account
-// frame parsed (with what Autopilot billed the Aura account this period, Aura's words when the team is out of credits,
-// and the BYOK Coding Agent and LLM provider), the
-// sign-in's states as its frames arrive, which account corner the Settings page shows, bills' money and dates as shown, and
-// the setup's Coding Agent and LLM provider picked before the user picks them.
+// The agent service's account frame (docs/protocol.md, Account) as the window takes it: the account frame parsed (with
+// the local agent's Coding Agent and LLM provider), bills' money and dates as shown, and the setup's Coding Agent and
+// LLM provider picked before the user picks them.
 
 using System.Collections.Generic;
 using System.IO;
@@ -256,61 +254,6 @@ namespace Autopilot.Playtest.Tests
         }
 
         [Test]
-        public void ASignInThatWorks()
-        {
-            var s = new SignInState();
-            Assert.AreEqual(SignInState.Idle, s.State);
-            Assert.IsFalse(s.Going);
-            s.Ask();
-            Assert.AreEqual(SignInState.Asked, s.State);
-            Assert.IsTrue(s.Going);
-            s.Apply(Frame("{\"type\": \"aura_sign_in\", \"state\": \"waiting\", \"url\": \"https://aura.test/auth/cli?code=AB12\"}"));
-            Assert.AreEqual(SignInState.Waiting, s.State);
-            Assert.AreEqual("https://aura.test/auth/cli?code=AB12", s.Url);
-            Assert.IsTrue(s.Going);
-            s.Apply(Frame("{\"type\": \"aura_sign_in\", \"state\": \"signed_in\", \"email\": \"dev@studio.test\"}"));
-            Assert.AreEqual(SignInState.SignedIn, s.State);
-            Assert.AreEqual("dev@studio.test", s.Email);
-            Assert.AreEqual("", s.Url);
-            Assert.IsFalse(s.Going);
-        }
-
-        [Test]
-        public void SignInErrorsInPlainWords()
-        {
-            var cases = new Dictionary<string, string>
-            {
-                ["denied"] = "Sign-in was cancelled in the browser.",
-                ["timeout"] = "Nothing came back from the browser in 5 minutes.",
-                ["unreachable"] = "Couldn’t reach Aura. Check your connection and try again.",
-                ["refused"] = "Aura said no: this account has no plan.",
-            };
-            foreach (var pair in cases)
-            {
-                var s = new SignInState();
-                s.Ask();
-                s.Apply(Frame("{\"type\": \"aura_sign_in\", \"state\": \"error\", \"reason\": \"" + pair.Key + "\", \"message\": \"Aura said no: this account has no plan.\"}"));
-                Assert.AreEqual(SignInState.Failed, s.State, pair.Key);
-                Assert.AreEqual(pair.Key, s.Reason);
-                Assert.AreEqual(pair.Value, s.Message, pair.Key);
-                Assert.IsFalse(s.Going);
-            }
-            Assert.AreEqual("The sign-in didn’t finish. Try again.", SignInState.Words("refused", "  "));
-        }
-
-        [Test]
-        public void ACancelledSignInShowsNothing()
-        {
-            var s = new SignInState();
-            s.Ask();
-            s.Apply(Frame("{\"type\": \"aura_sign_in\", \"state\": \"waiting\", \"url\": \"https://aura.test/x\"}"));
-            s.Apply(Frame("{\"type\": \"aura_sign_in\", \"state\": \"error\", \"reason\": \"cancelled\", \"message\": \"Sign-in cancelled\"}"));
-            Assert.AreEqual(SignInState.Idle, s.State);
-            Assert.AreEqual("", s.Message);
-            Assert.AreEqual("", s.Url);
-        }
-
-        [Test]
         public void WhatTheAgentServiceRemembersIsForgottenWhenTheConnectionCloses()
         {
             // A memory_state is the agent service's on this connection: once it's gone (removed from this computer,
@@ -429,125 +372,6 @@ namespace Autopilot.Playtest.Tests
                 client.Disconnect();
                 client.TestWire = null;
             }
-        }
-
-        [Test]
-        public void ASignInGoesOnAfterTheConnectionComesBack()
-        {
-            // The agent service keeps a sign-in going when the connection to it closes: the account frame after the next
-            // welcome finishes it (signed in, with the session's email), else it's asked again on the new connection
-            var signIns = 0;
-            var client = new PlaytestClient(EditorHost.Instance)
-            {
-                TestWire = s => signIns += Json.Str(Json.ParseObject(s), "type") == "aura_sign_in" ? 1 : 0,
-            };
-            const string signedOut = "{\"type\": \"account\", \"mode\": \"aura\", \"signed_in\": false, \"keys\": {}}";
-            void Connect()
-            {
-                client.TestConnected(true);
-                client.TestReceive("{\"type\": \"welcome\", \"role\": \"editor\", \"session\": \"sign-in-test\", \"features\": [\"account\"]}");
-            }
-            try
-            {
-                Connect();
-                Assert.IsTrue(client.AskAuraSignIn());
-                client.TestReceive("{\"type\": \"aura_sign_in\", \"state\": \"waiting\", \"url\": \"https://aura.test/x\"}");
-                client.TestReceive(signedOut);
-                Assert.AreEqual(1, signIns, "an account frame on the same connection asks nothing");
-
-                client.TestConnected(false);
-                Assert.AreEqual(SignInState.Waiting, client.SignIn.State, "kept while the connection is gone");
-                Connect();
-                client.TestReceive(signedOut);
-                Assert.AreEqual(2, signIns, "asked again on the new connection");
-                client.TestReceive(signedOut);
-                Assert.AreEqual(2, signIns, "once");
-
-                // signed_in without an email (only the Aura app running): not this sign-in's, asked again
-                client.TestConnected(false);
-                Connect();
-                client.TestReceive("{\"type\": \"account\", \"mode\": \"aura\", \"signed_in\": true, \"keys\": {}}");
-                Assert.AreEqual(3, signIns);
-                Assert.AreEqual(SignInState.Waiting, client.SignIn.State);
-
-                // Finished while away: signed in, nothing asked
-                client.TestConnected(false);
-                Connect();
-                client.TestReceive("{\"type\": \"account\", \"mode\": \"aura\", \"signed_in\": true, \"email\": \"dev@studio.test\", \"keys\": {}}");
-                Assert.AreEqual(3, signIns);
-                Assert.AreEqual(SignInState.SignedIn, client.SignIn.State);
-                Assert.AreEqual("dev@studio.test", client.SignIn.Email);
-
-                // Nothing going: a new connection's account frame asks nothing
-                client.TestConnected(false);
-                Connect();
-                client.TestReceive(signedOut);
-                Assert.AreEqual(3, signIns);
-            }
-            finally
-            {
-                client.Disconnect();
-                client.TestWire = null;
-            }
-        }
-
-        [Test]
-        public void UseAnotherAccountAsksForTheAccountAndAgainAfterTheConnectionComesBack()
-        {
-            // "Use another account": the sign-in frame carries another_account (a plain one doesn't), kept through the
-            // waiting frame and on the new connection's sign-in asked again
-            var sent = new List<Dictionary<string, object>>();
-            var client = new PlaytestClient(EditorHost.Instance) { TestWire = s => sent.Add(Json.ParseObject(s)) };
-            void Connect()
-            {
-                client.TestConnected(true);
-                client.TestReceive("{\"type\": \"welcome\", \"role\": \"editor\", \"session\": \"another-test\", \"features\": [\"account\"]}");
-            }
-            List<Dictionary<string, object>> SignIns() => sent.FindAll(f => Json.Str(f, "type") == "aura_sign_in");
-            try
-            {
-                Connect();
-                Assert.IsTrue(client.AskAuraSignIn());
-                Assert.IsFalse(SignIns()[0].ContainsKey("another_account"));
-                Assert.IsFalse(client.SignIn.AnotherAccount);
-                client.CancelAuraSignIn();
-
-                Assert.IsTrue(client.AskAuraSignIn(true));
-                Assert.AreEqual(true, SignIns()[1]["another_account"]);
-                client.TestReceive("{\"type\": \"aura_sign_in\", \"state\": \"waiting\", \"url\": \"https://aura.test/x\"}");
-                Assert.IsTrue(client.SignIn.AnotherAccount, "kept while waiting");
-
-                client.TestConnected(false);
-                Connect();
-                client.TestReceive("{\"type\": \"account\", \"mode\": \"aura\", \"signed_in\": false, \"keys\": {}}");
-                Assert.AreEqual(3, SignIns().Count, "asked again on the new connection");
-                Assert.AreEqual(true, SignIns()[2]["another_account"]);
-            }
-            finally
-            {
-                client.Disconnect();
-                client.TestWire = null;
-            }
-        }
-
-        [Test]
-        public void TheSettingsPagesAccountCorner()
-        {
-            AccountInfo A(string json) => AccountInfo.From(Frame(json));
-            var aura = A("{\"mode\": \"aura\", \"email\": \"dev@studio.test\", \"signed_in\": true, \"keys\": {}}");
-            var ended = A("{\"mode\": \"aura\", \"email\": \"dev@studio.test\", \"signed_in\": false, \"keys\": {}}");
-            var keys = A("{\"mode\": \"own_keys\", \"signed_in\": false, \"keys\": {\"llm\": \"••••3c2e\"}}");
-            var none = A("{\"mode\": \"none\", \"signed_in\": false, \"keys\": {}}");
-
-            Assert.AreEqual("aura", AutopilotView.AccountCornerKind(aura, Preferences.AccessAura, false));
-            Assert.AreEqual("signed_out", AutopilotView.AccountCornerKind(ended, Preferences.AccessAura, false));
-            Assert.AreEqual("aura_app", AutopilotView.AccountCornerKind(aura, Preferences.AccessAura, true));
-            Assert.AreEqual("own_keys", AutopilotView.AccountCornerKind(keys, Preferences.AccessOwnKeys, false));
-            Assert.AreEqual("none", AutopilotView.AccountCornerKind(none, "", false));
-            // not connected yet: what the setup chose
-            Assert.AreEqual("aura", AutopilotView.AccountCornerKind(null, Preferences.AccessAura, false));
-            Assert.AreEqual("own_keys", AutopilotView.AccountCornerKind(null, Preferences.AccessOwnKeys, false));
-            Assert.AreEqual("none", AutopilotView.AccountCornerKind(null, "", false));
         }
     }
 }

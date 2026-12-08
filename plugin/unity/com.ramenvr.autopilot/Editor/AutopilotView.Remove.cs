@@ -176,7 +176,7 @@ namespace Autopilot.Playtest.Editor
             var access = Preferences.Current.Access;
             SetupOpen = true;
             SetupAccess = access;
-            SetupChoice = access == Preferences.AccessOwnKeys ? ChoiceKeys : access == Preferences.AccessAura ? ChoiceAura : "";
+            SetupChoice = access == Preferences.AccessOwnKeys ? ChoiceKeys : "";
             GoToStep(2);
         }
 

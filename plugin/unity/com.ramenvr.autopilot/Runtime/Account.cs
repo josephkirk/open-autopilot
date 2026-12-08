@@ -1,6 +1,5 @@
-// How the agent service runs (its `account` frame) and the Aura sign-in the window asks it for (its `aura_sign_in`
-// frames), as docs/protocol.md "Account" describes them. The plugin never holds Aura's tokens: the agent service signs
-// in on Aura's website and keeps the sign-in for the computer; the window only shows where it stands.
+// How the agent service runs (its `account` frame), as docs/protocol.md "Account" describes it: the local agent's
+// saved keys, Coding Agent and LLM provider.
 
 using System;
 using System.Collections.Generic;
@@ -272,104 +271,6 @@ namespace Autopilot.Playtest
             string D(DateTime d, bool year) => d.ToString(year ? "MMM d, yyyy" : "MMM d", CultureInfo.InvariantCulture);
             var years = a.Year != b.Year;
             return $"{D(a, years)} – {D(b, years)}";
-        }
-    }
-
-    /// <summary>The Aura sign-in the window asked the agent service for: its `aura_sign_in` frames.</summary>
-    public sealed class SignInState
-    {
-        public const string Idle = "";
-        /// <summary>Asked for; the agent service hasn't said "waiting" yet.</summary>
-        public const string Asked = "asked";
-        public const string Waiting = "waiting";
-        public const string SignedIn = "signed_in";
-        public const string Failed = "error";
-
-        public string State = Idle;
-        /// <summary>The page the browser was sent to (waiting).</summary>
-        public string Url = "";
-        public string Email = "";
-        /// <summary>The error's reason: denied | timeout | unreachable | refused.</summary>
-        public string Reason = "";
-        /// <summary>The error in plain words, as the window shows it.</summary>
-        public string Message = "";
-        /// <summary>"Use another account"'s sign-in: Aura's page asked to let the user pick the account (the frame's
-        /// another_account), and the window says what to do if it still shows the wrong one.</summary>
-        public bool AnotherAccount;
-
-        public bool Going => State == Asked || State == Waiting;
-
-        public void Ask(bool anotherAccount = false)
-        {
-            State = Asked;
-            Url = "";
-            Email = "";
-            Reason = "";
-            Message = "";
-            AnotherAccount = anotherAccount;
-        }
-
-        public void Reset()
-        {
-            State = Idle;
-            Url = "";
-            Email = "";
-            Reason = "";
-            Message = "";
-            AnotherAccount = false;
-        }
-
-        /// <summary>Take an `aura_sign_in` frame. A cancelled sign-in (the window's own Cancel) shows nothing: back to
-        /// idle.</summary>
-        public void Apply(Dictionary<string, object> m)
-        {
-            switch (Json.Str(m, "state"))
-            {
-                case "waiting":
-                    State = Waiting;
-                    Url = Json.Str(m, "url");
-                    break;
-                case "signed_in":
-                    State = SignedIn;
-                    Email = Json.Str(m, "email");
-                    Url = "";
-                    break;
-                case "error":
-                    var reason = Json.Str(m, "reason");
-                    if (reason == "cancelled")
-                    {
-                        Reset();
-                        break;
-                    }
-                    State = Failed;
-                    Reason = reason;
-                    Message = Words(reason, Json.Str(m, "message"));
-                    Url = "";
-                    break;
-            }
-        }
-
-        /// <summary>The sign-in finished while its connection was gone: the account frame after the next welcome said
-        /// who is signed in.</summary>
-        public void SignedInAs(string email)
-        {
-            State = SignedIn;
-            Email = email ?? "";
-            Url = "";
-            Reason = "";
-            Message = "";
-        }
-
-        /// <summary>An error's one plain line.</summary>
-        public static string Words(string reason, string message)
-        {
-            switch (reason)
-            {
-                case "denied": return "Sign-in was cancelled in the browser.";
-                case "timeout": return "Nothing came back from the browser in 5 minutes.";
-                case "unreachable": return "Couldn’t reach Aura. Check your connection and try again.";
-                default: return string.IsNullOrWhiteSpace(message) ? "The sign-in didn’t finish. Try again." : message.Trim();
-            }
         }
     }
 }

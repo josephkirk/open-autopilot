@@ -18,8 +18,6 @@ namespace Autopilot.Playtest.Editor
         [SerializeField] int setupStep = 1;
         [SerializeField] string setupAccess = "";
         [SerializeField] string setupChoice = "";
-        [SerializeField] string setupEmail = "";
-        [SerializeField] bool signingIn;
 
         AutopilotView view;
 
@@ -49,7 +47,7 @@ namespace Autopilot.Playtest.Editor
                 SelectedId = selectedId, Tab = string.IsNullOrEmpty(tab) ? "result" : tab, Composing = composing,
                 Page = string.IsNullOrEmpty(page) ? "runs" : page,
                 SetupOpen = setupOpen, SetupStep = setupStep >= 1 && setupStep <= 4 ? setupStep : 1, SetupAccess = setupAccess ?? "",
-                SetupChoice = setupChoice ?? "", SetupEmail = setupEmail ?? "", SigningIn = signingIn,
+                SetupChoice = setupChoice ?? "",
             };
             view.StateChanged += () =>
             {
@@ -61,8 +59,6 @@ namespace Autopilot.Playtest.Editor
                 setupStep = view.SetupStep;
                 setupAccess = view.SetupAccess;
                 setupChoice = view.SetupChoice;
-                setupEmail = view.SetupEmail;
-                signingIn = view.SigningIn;
             };
             rootVisualElement.Add(view);
             if (!AutopilotUI.FontsFound()) AutopilotStatus.Say(AutopilotStatus.FontMissing);  // (as Unreal's tab and Godot's dock)

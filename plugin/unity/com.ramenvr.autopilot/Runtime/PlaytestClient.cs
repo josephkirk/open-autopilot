@@ -133,19 +133,13 @@ namespace Autopilot.Playtest
         const double RunUseSeconds = 30.0;
         double? lastRequestAt;  // when the brain's last request came (none on this connection: null)
         bool detectorsOn;  // they worked on the last frame: they start afresh when on again
-        // The welcome's features had "account": the brain says how it runs and signs in to Aura when asked
-        // (docs/protocol.md, Account)
+        // The welcome's features had "account": the brain says how it runs (docs/protocol.md, Account)
         public bool BrainHasAccount { get; private set; }
         /// <summary>The brain's last `account` frame (null until one came on this client).</summary>
         public AccountInfo Account { get; private set; }
-        /// <summary>The Aura sign-in this client asked the brain for.</summary>
-        public readonly SignInState SignIn = new SignInState();
-        /// <summary>Changes whenever Account or SignIn does (for the window to know when to build again).</summary>
+        /// <summary>Changes whenever Account does (for the window to know when to build again).</summary>
         public int AccountVersion { get; private set; }
         public event Action OnAccount;
-        // Counts the connections made (one more each time this client connects), and the one the sign-in going on was
-        // asked on
-        int connectionSerial, signInSerial;
         // What the brain remembers about this project (its memory_state on this connection; false until one came): the
         // earlier runs it keeps, whether it has notes and code of its own for the game. Nothing at all: the next run is
         // cold.
@@ -624,8 +618,7 @@ namespace Autopilot.Playtest
         {
             if (Connected == connected) return;
             Connected = connected;
-            if (connected) ++connectionSerial;
-            else ForgetMemoryState();
+            if (!connected) ForgetMemoryState();
             ForgetInstructionAnswers();  // (either way, no answer of the old connection will come)
             OnConnectionChanged?.Invoke(connected);
         }
@@ -939,75 +932,13 @@ namespace Autopilot.Playtest
             OnAccount?.Invoke();
         }
 
-        /// <summary>Whether the brain this client is connected to can sign in to Aura (its welcome said "account").</summary>
-        public bool CanSignIn => Connected && BrainRole != null && BrainHasAccount;
-
-        /// <summary>Ask the brain to sign in to Aura (it opens the browser on Aura's sign-in). Returns false when it
-        /// can't be asked (not connected, or a brain without the account feature). anotherAccount: "Use another
-        /// account", Aura's page asked to let the user pick the account (an older agent service ignores it).</summary>
-        public bool AskAuraSignIn(bool anotherAccount = false)
-        {
-            if (!CanSignIn) return false;
-            SignIn.Ask(anotherAccount);
-            signInSerial = connectionSerial;
-            AccountChanged();
-            SendSignIn();
-            return true;
-        }
-
-        void SendSignIn()
-        {
-            var frame = new Dictionary<string, object> { ["type"] = "aura_sign_in" };
-            if (SignIn.AnotherAccount) frame["another_account"] = true;
-            Send(frame);
-        }
-
-        /// <summary>A sign-in asked on a connection that closed since: the agent service kept it going, but what it said
-        /// may have gone with that connection. The account frame after the welcome says whether it finished while away
-        /// (signed in, with the session's email: signed_in alone can mean only that the Aura app runs); else it's asked
-        /// again here (the agent service says where it is, or starts one when it was started again).</summary>
-        void ResumeSignIn()
-        {
-            if (!SignIn.Going || signInSerial == connectionSerial) return;
-            signInSerial = connectionSerial;
-            if (Account != null && Account.SignedIn && !string.IsNullOrEmpty(Account.Email))
-                SignIn.SignedInAs(Account.Email);
-            else if (CanSignIn)
-                SendSignIn();
-        }
-
-        /// <summary>Stop waiting for the browser (the brain answers with a cancelled error, which shows nothing).</summary>
-        public void CancelAuraSignIn()
-        {
-            var going = SignIn.Going;
-            SignIn.Reset();
-            AccountChanged();
-            if (going && CanSignIn) Send(new Dictionary<string, object> { ["type"] = "aura_sign_in_cancel" });
-        }
-
-        /// <summary>Forget the Aura sign-in on this computer (every editor here); the brain answers with an account
-        /// frame.</summary>
-        public bool AuraSignOut()
-        {
-            if (!CanSignIn) return false;
-            SignIn.Reset();
-            AccountChanged();
-            Send(new Dictionary<string, object> { ["type"] = "aura_sign_out" });
-            return true;
-        }
+        /// <summary>Whether the brain this client is connected to sends account frames (its welcome said "account").</summary>
+        public bool CanAskAccount => Connected && BrainRole != null && BrainHasAccount;
 
         /// <summary>Ask for the account frame again.</summary>
         public void AskAccount()
         {
-            if (CanSignIn) Send(new Dictionary<string, object> { ["type"] = "account" });
-        }
-
-        /// <summary>Forget the sign-in's outcome shown (after the window moved on from it).</summary>
-        public void ClearSignIn()
-        {
-            if (SignIn.State == SignInState.Idle) return;
-            SignIn.Reset();
-            AccountChanged();
+            if (CanAskAccount) Send(new Dictionary<string, object> { ["type"] = "account" });
         }
 
         // -- every frame -----------------------------------------------------------------------------------
@@ -1125,9 +1056,6 @@ namespace Autopilot.Playtest
                         BrainSteerModes = false;
                         BrainHasAccount = false;
                         BrainDetectors = false;
-                        // (a sign-in going on stays: the agent service keeps it, and it's asked again on the next
-                        // connection, ResumeSignIn)
-                        if (SignIn.Going) AccountChanged();
                         if (was) Status($"Connection closed ({item.text})");
                         Hands.ReleaseAll();
                         Media.Stop();  // (a recording doesn't outlive its connection)
@@ -1336,13 +1264,8 @@ namespace Autopilot.Playtest
                     OnBill?.Invoke(m);
                     break;
                 case "account":
-                    // How the brain runs: Aura (signed in or not), the user's keys, or nothing set up
+                    // How the brain runs: the local agent's keys, or nothing set up
                     Account = AccountInfo.From(m);
-                    ResumeSignIn();
-                    AccountChanged();
-                    break;
-                case "aura_sign_in":
-                    SignIn.Apply(m);
                     AccountChanged();
                     break;
                 case "memory":
