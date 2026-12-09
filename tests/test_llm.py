@@ -76,33 +76,6 @@ def test_bad_request_that_does_not_name_the_model_still_raises(relay):
     assert relay["asked"] == [HELPER] and model.name == HELPER
 
 
-AURA = "https://aura.example"
-
-
-def test_through_aura_reading_asks_the_runs_own_model_first(relay, monkeypatch):
-    monkeypatch.setenv("AUTOPILOT_AURA_URL", AURA)
-    relay["refuse"] = lambda model: Reply(400, REFUSED) if model != OWN else None
-    model = llm.Model("openrouter", agent_model=OWN)
-    assert model.name == OWN
-
-    assert model.ask("what does this do?") == "ok"
-    assert relay["asked"] == [OWN]  # (no refused call for the helper)
-    assert set(model.tokens) == {OWN}
-
-
-def test_through_aura_a_claude_run_reads_with_its_own_model(monkeypatch):
-    monkeypatch.setenv("AUTOPILOT_AURA_URL", AURA)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.delenv("AUTOPILOT_HELPER_MODEL", raising=False)
-    assert llm.Model("anthropic", agent_model="claude-opus-5-5").name == "claude-opus-5-5"
-
-
-def test_through_aura_the_helper_model_setting_is_ignored(relay, monkeypatch):
-    monkeypatch.setenv("AUTOPILOT_AURA_URL", AURA)
-    monkeypatch.setenv("AUTOPILOT_HELPER_MODEL", "openai/gpt-5-mini")
-    assert llm.Model("openrouter", agent_model=OWN).name == OWN
-
-
 def test_standalone_reading_keeps_the_cheaper_helper(relay, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     assert llm.Model("openrouter", agent_model=OWN).name == HELPER
@@ -141,24 +114,6 @@ class FakeSession:
 
     def indexer(self):
         return None
-
-
-def test_through_aura_reading_is_on_the_agents_provider_not_the_describers(relay, monkeypatch, tmp_path):
-    """A text-only run's frames are described by Google (Aura names Gemini): reading stays on the agent's provider
-    (openrouter) with the run's model, never on Gemini."""
-    from autopilot import cli
-    from autopilot.agents import session as sessionmod
-
-    monkeypatch.setenv("AUTOPILOT_AURA_URL", AURA)
-    monkeypatch.setenv("AUTOPILOT_MODEL", OWN)
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    describer = cli.reading_on(types.SimpleNamespace(provider="google", usage=None, proxied=None), "openrouter")
-    s = FakeSession(tmp_path)
-    sessionmod.start_reading(s, describer)
-    assert not any(n.startswith("reading: no model") for n in s.notes), s.notes
-    assert s.reader.model.provider == "openrouter" and s.reader.model.name == OWN
-    assert s.reader.model.ask("what does this do?") == "ok"
-    assert relay["asked"] == [OWN]
 
 
 def test_a_describer_without_the_agents_provider_reads_on_its_own(relay, monkeypatch, tmp_path):

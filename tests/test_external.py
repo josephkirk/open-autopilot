@@ -335,15 +335,14 @@ def test_sandbox_startup_failure_reaches_the_start_call(tmp_path, monkeypatch):
         control.close()
 
 
-def test_the_decision_models_key_is_asked_for_in_the_file_never_in_the_conversation(monkeypatch):
-    monkeypatch.delenv("AUTOPILOT_AURA_URL", raising=False)
-    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+def test_a_decision_server_that_isnt_ready_is_named_with_its_address(monkeypatch):
+    from autopilot import imajev
+
+    monkeypatch.setenv("AUTOPILOT_IMAJEV_URL", "http://127.0.0.1:19999")
+    monkeypatch.setattr(imajev.ImajevClient, "ready", lambda self: False)
     why = cli.decision_key_missing()
-    assert "TYPESAFE_API_KEY=" in why and "autopilot.env" in why and "Don't paste the key" in why
-    monkeypatch.setenv("TYPESAFE_API_KEY", "ts-test")
-    assert cli.decision_key_missing() is None
-    monkeypatch.delenv("TYPESAFE_API_KEY")
-    monkeypatch.setenv("AUTOPILOT_AURA_URL", "https://aura.example")  # (Aura's runs: Jev through its relay)
+    assert "Imajev" in why and "http://127.0.0.1:19999" in why
+    monkeypatch.setattr(imajev.ImajevClient, "ready", lambda self: True)
     assert cli.decision_key_missing() is None
 
 

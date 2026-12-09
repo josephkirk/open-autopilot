@@ -313,7 +313,7 @@ def connect(client, say=print, runner=None):
 
     missing = cli.decision_key_missing()
     if missing:
-        say("Before the first run: " + missing.replace(" Then call start_run again.", ""))
+        say("Before the first run: " + missing.replace(", then call start_run again.", "."))
     return 0 if ok else 3
 
 

@@ -1303,15 +1303,15 @@ class NoDecisions(Exception):
 
 @contextlib.contextmanager
 def replay_decisions(link, project, live):
-    """Jev's client for replays deciding live (regress.replay's client), inside a run with Aura when runs go through
-    Aura (billed as a run is: its relay carries the decision model's key); None with live False (recorded decisions,
-    no model). Raises NoDecisions when there is no decision model to ask."""
+    """The decision model's client for replays deciding live (regress.replay's client); None with live False
+    (recorded decisions, no model). Raises NoDecisions when the local decision server isn't ready."""
     if not live:
         yield None
         return
     missing = decision_key_missing()
     if missing:
-        raise NoDecisions(missing)
+        raise NoDecisions(missing.replace(" Start it, then call start_run again.", "")
+                          + " Start it, or replay with --recorded (the recorded decisions, no model).")
     try:
         run = start_aura_run(link, "verify", (getattr(link, "hello", None) or {}).get("project") or project) \
             if aura.enabled() else None

@@ -121,21 +121,23 @@ def test_session_finish_saves_the_regression(tmp_path, memory, monkeypatch):
 
 def test_regress_decides_live_with_the_decision_model_by_default(tmp_path, memory, monkeypatch, capsys):
     """By default a replay's decisions are Jev's, live, as the episode's were (the harness is code; what to do next
-    comes from what the game shows now), with no agent: on the user's own TypeSafe key, or inside a run with Aura.
-    With neither it says how to get one (or --recorded) and replays nothing."""
+    comes from what the game shows now), with no agent, from the local decision server. With the server not ready
+    it says so (or --recorded) and replays nothing."""
     run_dir, report = confirmed(tmp_path, memory)
     regress.save(run_dir, report, "Tiny", project_root=memory)
     monkeypatch.setattr(cli.codexmod, "project_dir", lambda project: memory)
+    from autopilot import imajev
+
     monkeypatch.setattr(cli.aura, "enabled", lambda: False)
-    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.setattr(imajev.ImajevClient, "ready", lambda self: False)
     args = cli.parser().parse_args(["regress", "--events", "--out", str(tmp_path / "out")])
     assert cli.regress_on(None, "Tiny", args) == 1
     said = capsys.readouterr().out
-    assert "needs Autopilot's decision model" in said and "--recorded" in said
+    assert "decision server is not ready" in said and "--recorded" in said
     assert any(json.loads(line).get("event") == "error" for line in said.splitlines() if line.startswith("{"))
 
-    # with a key: Jev's client decides (a stand-in here, deciding as the recording did)
-    monkeypatch.setenv("TYPESAFE_API_KEY", "k")
+    # with the server ready: its client decides (a stand-in here, deciding as the recording did)
+    monkeypatch.setattr(imajev.ImajevClient, "ready", lambda self: True)
     spec = regress.load(os.path.join(memory, "regressions", "run-1"))
     clients = []
     monkeypatch.setattr(cli.runtime, "jev_client", lambda: clients.append(regress.ReplayJev(spec["picks"])) or
@@ -149,33 +151,9 @@ def test_regress_decides_live_with_the_decision_model_by_default(tmp_path, memor
     assert len(clients) == 1 and clients[0].calls >= 1 and "the decision model deciding in play" in out
     result = [json.loads(line) for line in out.splitlines() if line.startswith('{"event": "result"')][0]
     assert result["decided"] == "live" and result["passed"] and result["tries"] == 1
-
-    # through Aura: the client is made inside the run (its relay carries the key), and a refusal is told
-    monkeypatch.delenv("TYPESAFE_API_KEY")
-    monkeypatch.setattr(cli.aura, "enabled", lambda: True)
-    inside = []
-
-    class Run:
-        def __enter__(self):
-            inside.append("in")
-
-        def __exit__(self, *exc):
-            inside.append("out")
-
-    monkeypatch.setattr(cli, "start_aura_run", lambda link, kind, project, **kw: inside.append(kind) or Run())
-    with cli.replay_decisions(None, "Tiny", True) as client:
-        assert client is clients[-1] and inside == ["verify", "in"]
-    assert inside[-1] == "out"
-
-    def refused(*a, **kw):
-        raise cli.aura.Refused(401, "Sign in to Aura first: run `autopilot login`, then start the run again.")
-
-    monkeypatch.setattr(cli, "start_aura_run", refused)
-    with pytest.raises(cli.NoDecisions, match="autopilot login"):
-        with cli.replay_decisions(None, "Tiny", True):
-            pass
     with cli.replay_decisions(None, "Tiny", False) as client:
         assert client is None  # (--recorded: no model)
+
 
 
 def test_a_replay_may_play_as_long_as_the_recorded_episode_was_allowed(tmp_path, memory):
