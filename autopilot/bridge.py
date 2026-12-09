@@ -41,7 +41,7 @@ REPEAT_SECONDS = 180
 # words to a run while it plays (a `steer` frame); "steer_mode", the frame's "mode": "hint" (the default: a note read
 # with the agent's next tool result while play goes on) or "redirect" (it also ends the episode playing now; a plugin
 # sends "mode" only when this is offered, and a frame without one is a hint); "usage", the tokens a run uses (`usage`
-# frames); "account", how runs go and the Aura sign-in the plugin may ask for (`account`, `aura_sign_in` frames:
+# frames); "account", how runs go: the local agent and its key (`account` frames:
 # autopilot/account.py); "setup", the first-run setup's choices saved for a plugin that can't write Autopilot/'s files
 # itself (`save_setup`: Roblox's); "detectors", the Settings' Bug detectors switch (a `detectors` frame sets the
 # project's detectors.json and is answered with a memory_state carrying "detectors": an agent service without it

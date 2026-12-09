@@ -395,7 +395,7 @@ def plan(folder, exe):
     tools = installed(exe) if exe else {}
     lines = []
     if os.path.isdir(folder):
-        lines.append(f"{folder}: your keys, Aura sign-in, first-run setup choices and logs, and what Autopilot learned "
+        lines.append(f"{folder}: your keys, first-run setup choices and logs, and what Autopilot learned "
                      "about each game")
     if tools:
         lines.append("The autopilot command (" + ", ".join(env for env, _ in tools.values() if env) + ")")
